@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#4CAF50" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="FreshFoodLoop" />
+  <meta name="description" content="FreshFoodLoop — Smart AI Invoice Scanner, Expiry Tracker & Margin-Protected Daily Specials for Small Kitchens." />
+  <title>FreshFoodLoop | Using it before you lose it.</title>
+
+  <!-- Standard Hosted PWA Web Manifest & App Icons -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+
+  <!-- Inline SVG Data-URI App Icon Matching Official FreshFoodLoop Circular Emblem -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Ccircle cx='100' cy='100' r='96' fill='%23FAF7F0' stroke='%235C4128' stroke-width='5'/%3E%3Cpath d='M 44 103 A 56 56 0 0 1 156 103 Z' fill='%23DFC197'/%3E%3Cpath d='M 50 103 A 34 34 0 0 1 118 103 Z' fill='%23C68E2B'/%3E%3Cpath d='M 44 109 L 86 109 C 86 135 110 155 136 151 A 56 56 0 0 1 44 109 Z' fill='%2333622B'/%3E%3Cpath d='M 92 109 L 122 109 C 122 124 134 134 150 132 A 56 56 0 0 1 138 147 C 112 150 92 132 92 109 Z' fill='%235B8C42'/%3E%3Cpath d='M 128 109 L 156 109 A 56 56 0 0 1 151 127 C 138 128 128 120 128 109 Z' fill='%2379A656'/%3E%3C/svg%3E" />
+
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Real Browser OCR: Tesseract.js v5 -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            garden: '#4CAF50',
+            'garden-dark': '#3B8E3E',
+            citrus: '#F28C28',
+            berry: '#D9382B',
+            earth: '#6B4A2B',
+            canvas: '#FAF7F0',
+          },
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #FAF7F0;
+      color: #2B2118;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    h1, h2, h3, h4, .font-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #FAF7F0; }
+    ::-webkit-scrollbar-thumb { background: #D5CBB8; border-radius: 9999px; }
+
+    @keyframes scan-beam {
+      0%, 100% { top: 8%; }
+      50% { top: 88%; }
+    }
+    .laser-line {
+      animation: scan-beam 2.2s ease-in-out infinite;
+    }
+    .pb-safe {
+      padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 768px) {
+      .pb-safe {
+        padding-bottom: 2rem;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row selection:bg-garden/20">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- DESKTOP / LAPTOP SIDEBAR NAVIGATION (Visible on md and up)            -->
+  <!-- ===================================================================== -->
+  <aside class="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-earth/10 z-30 shadow-sm">
+    <!-- Brand Header with Official FreshFoodLoop Circular Emblem -->
+    <div class="p-4 border-b border-earth/10 flex items-center gap-3">
+      <div class="w-14 h-14 rounded-full bg-canvas flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+        <svg id="freshfoodloop-brand-svg" class="w-14 h-14" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <path id="topArcText" d="M 38,120 A 82,82 0 1,1 202,120" />
+            <path id="bottomArcText" d="M 30,124 A 90,90 0 0,0 210,124" />
+          </defs>
+          <circle cx="120" cy="120" r="113" fill="#FAF7F0" stroke="#5C4128" stroke-width="5" />
+          <text fill="#5C4128" font-family="'Plus Jakarta Sans', sans-serif" font-size="25.5" font-weight="800" letter-spacing="0.4">
+            <textPath href="#topArcText" startOffset="50%" text-anchor="middle">FreshFoodLoop</textPath>
+          </text>
+          <text fill="#5C4128" font-family="'Inter', sans-serif" font-size="13.5" font-weight="700" letter-spacing="0.7">
+            <textPath href="#bottomArcText" startOffset="50%" text-anchor="middle">USING IT, BEFORE YOU LOSE</textPath>
+          </text>
+          <path d="M 55 123 A 65 65 0 0 1 185 123 L 146 123 A 42 42 0 0 0 68 106 A 65 65 0 0 1 55 123 Z" fill="#DFC197" />
+          <path d="M 60 123 A 41 41 0 0 1 142 123 Z" fill="#C68E2B" />
+          <path d="M 55 129 L 103 129 C 103 159 129 181 160 177 A 65 65 0 0 1 55 129 Z" fill="#33622B" />
+          <path d="M 66 129 C 68 156 92 178 128 183" fill="none" stroke="#477C3D" stroke-width="3.5" stroke-linecap="round" />
+          <path d="M 80 129 C 82 153 105 174 143 180" fill="none" stroke="#477C3D" stroke-width="3.5" stroke-linecap="round" />
+          <path d="M 93 129 C 95 151 116 170 153 177" fill="none" stroke="#477C3D" stroke-width="3.5" stroke-linecap="round" />
+          <path d="M 109 129 L 144 129 C 144 146 158 158 176 155 A 65 65 0 0 1 164 172 C 133 176 109 156 109 129 Z" fill="#5B8C42" />
+          <path d="M 120 129 C 122 148 139 164 169 166" fill="none" stroke="#73A357" stroke-width="3" stroke-linecap="round" />
+          <path d="M 132 129 C 134 145 148 159 173 160" fill="none" stroke="#73A357" stroke-width="3" stroke-linecap="round" />
+          <path d="M 150 129 L 185 129 A 65 65 0 0 1 179 149 C 163 151 150 142 150 129 Z" fill="#79A656" />
+          <path d="M 161 129 C 162 138 171 144 181 143" fill="none" stroke="#90BC6C" stroke-width="2.5" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-lg font-extrabold tracking-tight text-earth leading-none">
+          FreshFood<span class="text-garden">Loop</span>
+        </h1>
+        <p class="text-[11px] font-semibold text-garden-dark mt-1">Using it, before you lose</p>
+      </div>
+    </div>
+
+    <!-- Desktop Sidebar Links -->
+    <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+      <button onclick="switchTab('radar')" data-tab="radar" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold transition bg-garden/15 text-garden-dark">
+        <span class="flex items-center gap-2.5"><i data-lucide="radar" class="w-4 h-4"></i> Expiry Radar</span>
+        <span id="desk-badge-urgent" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-berry text-white">2</span>
+      </button>
+
+      <button onclick="switchTab('scanner')" data-tab="scanner" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="scan-line" class="w-4 h-4"></i> AI Invoice Scan</span>
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-garden/15 text-garden-dark">OCR</span>
+      </button>
+
+      <button onclick="switchTab('specials')" data-tab="specials" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="chef-hat" class="w-4 h-4"></i> Daily Specials</span>
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-citrus/15 text-citrus">Guard</span>
+      </button>
+
+      <button onclick="switchTab('reservations')" data-tab="reservations" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="shopping-bag" class="w-4 h-4"></i> Pre-Cook Orders</span>
+        <span id="desk-badge-orders" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-garden text-white">8/10</span>
+      </button>
+
+      <button onclick="switchTab('analytics')" data-tab="analytics" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> Impact & Profit</span>
+      </button>
+    </nav>
+
+    <!-- Sidebar Currency & Shop Profile -->
+    <div class="p-4 border-t border-earth/10 bg-canvas/60 space-y-3">
+      <div class="flex items-center justify-between text-xs">
+        <span class="font-semibold text-earth/75">Currency Mode</span>
+        <select id="currency-select-desk" onchange="setCurrency(this.value)" class="px-2.5 py-1 rounded-xl bg-white border border-earth/15 font-bold text-earth text-xs">
+          <option value="PKR">PKR (Rs)</option>
+          <option value="USD">USD ($)</option>
+        </select>
+      </div>
+      <div class="p-3 rounded-2xl bg-white border border-earth/10 space-y-2">
+        <div>
+          <p class="text-xs font-extrabold text-earth">Sara's Artisan Bakery</p>
+          <p class="text-[11px] text-earth/60">Lahore Kitchen • Free Loop (2% Fee)</p>
+        </div>
+        <button onclick="download512LogoPng()" class="w-full py-1.5 px-2.5 rounded-xl bg-canvas hover:bg-garden/15 text-earth hover:text-garden-dark border border-earth/15 text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> Download 512×512 Icon
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE TOP COMPACT HEADER (Visible below md)                          -->
+  <!-- ===================================================================== -->
+  <header class="md:hidden sticky top-0 z-30 bg-canvas/95 backdrop-blur-md border-b border-earth/10 px-4 py-2 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-11 h-11 rounded-full bg-canvas flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+        <svg class="w-11 h-11" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <path id="mobTopArc" d="M 38,120 A 82,82 0 1,1 202,120" />
+            <path id="mobBottomArc" d="M 30,124 A 90,90 0 0,0 210,124" />
+          </defs>
+          <circle cx="120" cy="120" r="113" fill="#FAF7F0" stroke="#5C4128" stroke-width="5" />
+          <text fill="#5C4128" font-family="'Plus Jakarta Sans', sans-serif" font-size="25.5" font-weight="800" letter-spacing="0.4">
+            <textPath href="#mobTopArc" startOffset="50%" text-anchor="middle">FreshFoodLoop</textPath>
+          </text>
+          <text fill="#5C4128" font-family="'Inter', sans-serif" font-size="13.5" font-weight="700" letter-spacing="0.7">
+            <textPath href="#mobBottomArc" startOffset="50%" text-anchor="middle">USING IT, BEFORE YOU LOSE</textPath>
+          </text>
+          <path d="M 55 123 A 65 65 0 0 1 185 123 L 146 123 A 42 42 0 0 0 68 106 A 65 65 0 0 1 55 123 Z" fill="#DFC197" />
+          <path d="M 60 123 A 41 41 0 0 1 142 123 Z" fill="#C68E2B" />
+          <path d="M 55 129 L 103 129 C 103 159 129 181 160 177 A 65 65 0 0 1 55 129 Z" fill="#33622B" />
+          <path d="M 66 129 C 68 156 92 178 128 183" fill="none" stroke="#477C3D" stroke-width="3.5" stroke-linecap="round" />
+          <path d="M 80 129 C 82 153 105 174 143 180" fill="none" stroke="#477C3D" stroke-width="3.5" stroke-linecap="round" />
+          <path d="M 93 129 C 95 151 116 170 153 177" fill="none" stroke="#477C3D" stroke-width="3.5" stroke-linecap="round" />
+          <path d="M 109 129 L 144 129 C 144 146 158 158 176 155 A 65 65 0 0 1 164 172 C 133 176 109 156 109 129 Z" fill="#5B8C42" />
+          <path d="M 120 129 C 122 148 139 164 169 166" fill="none" stroke="#73A357" stroke-width="3" stroke-linecap="round" />
+          <path d="M 132 129 C 134 145 148 159 173 160" fill="none" stroke="#73A357" stroke-width="3" stroke-linecap="round" />
+          <path d="M 150 129 L 185 129 A 65 65 0 0 1 179 149 C 163 151 150 142 150 129 Z" fill="#79A656" />
+          <path d="M 161 129 C 162 138 171 144 181 143" fill="none" stroke="#90BC6C" stroke-width="2.5" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base font-extrabold text-earth leading-none">FreshFood<span class="text-garden">Loop</span></h1>
+        <p class="text-[10px] text-earth/70 font-medium mt-0.5">Using it, before you lose</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <select id="currency-select-mob" onchange="setCurrency(this.value)" class="px-2 py-1 rounded-xl bg-white border border-earth/15 font-bold text-earth text-xs">
+        <option value="PKR">PKR</option>
+        <option value="USD">USD</option>
+      </select>
+      <button onclick="switchTab('scanner')" class="p-2 rounded-xl bg-garden text-white shadow-sm" title="Quick Scan">
+        <i data-lucide="camera" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN RESPONSIVE CONTENT WORKSPACE                                     -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 md:pl-64 lg:pl-72 pb-safe">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+      <!-- Dynamic Supplier Price Alert Banner -->
+      <div id="price-alert-banner" class="bg-citrus/15 border border-citrus/40 rounded-2xl p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center gap-3">
+          <span class="w-8 h-8 rounded-xl bg-citrus text-white flex items-center justify-center font-bold shrink-0 mt-0.5 sm:mt-0">
+            <i data-lucide="trending-up" class="w-4 h-4"></i>
+          </span>
+          <div class="text-xs sm:text-sm">
+            <span class="font-extrabold text-earth">Supplier Price Spike Detected:</span>
+            <span id="price-alert-text" class="text-earth/90">Vine Tomatoes jumped +25%. Margin Guard automatically raised recipe price floors so you never sell below cost.</span>
+          </div>
+        </div>
+        <button onclick="switchTab('specials')" class="self-start sm:self-center px-3.5 py-2 rounded-xl bg-earth text-white text-xs font-bold hover:bg-earth/90 transition whitespace-nowrap">
+          Check Margin Guard →
+        </button>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- TAB 1: SMART EXPIRY RADAR & FIFO KITCHEN INVENTORY                  -->
+      <!-- =================================================================== -->
+      <section id="view-radar" class="space-y-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-earth/10 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-lg sm:text-xl font-extrabold text-earth">Smart Expiry Radar (FIFO)</h2>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-garden/15 text-garden-dark">Live Sync</span>
+            </div>
+            <p class="text-xs text-earth/70 mt-0.5">Sorted by urgency. Tap <strong>Prep Special</strong> on expiring items to turn waste into guaranteed pre-orders.</p>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <!-- Search Input -->
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-earth/50 absolute left-3 top-2.5"></i>
+              <input type="text" id="inventory-search" oninput="renderInventory()" placeholder="Search stock or lot..." class="w-full sm:w-48 pl-8 pr-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-medium focus:outline-none focus:border-garden" />
+            </div>
+
+            <!-- Filter Pills -->
+            <div class="flex items-center gap-1 bg-canvas p-1 rounded-xl border border-earth/10 overflow-x-auto">
+              <button onclick="setFilter('all')" id="filter-all" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold bg-earth text-white whitespace-nowrap">All</button>
+              <button onclick="setFilter('critical')" id="filter-critical" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-berry hover:bg-berry/10 whitespace-nowrap">Critical (&lt;24h)</button>
+              <button onclick="setFilter('warning')" id="filter-warning" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-citrus hover:bg-citrus/10 whitespace-nowrap">2-Day Radar</button>
+              <button onclick="setFilter('safe')" id="filter-safe" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-garden-dark hover:bg-garden/10 whitespace-nowrap">Safe (3+ Days)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inventory Cards Grid -->
+        <div id="inventory-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 2: REAL WORKING AI INVOICE & LABEL SCANNER (CAMERA + OCR)       -->
+      <!-- =================================================================== -->
+      <section id="view-scanner" class="hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+          <!-- Left Column: Live Camera, Photo Upload & OCR Engine -->
+          <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-garden/15 text-garden-dark">Tesseract OCR + Price Spike Detector</span>
+                <h2 class="text-lg sm:text-xl font-extrabold text-earth mt-1">AI Invoice & Expiry Label Scanner</h2>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="startLiveCamera()" id="btn-start-cam" class="px-3.5 py-2 rounded-xl bg-earth hover:bg-earth/90 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="camera" class="w-4 h-4"></i> Open Live Camera
+                </button>
+              </div>
+            </div>
+
+            <p class="text-xs text-earth/75">
+              Use your phone/laptop camera, upload a bill photo, or test with a <strong>1-Click Sample Invoice</strong> below to extract items, unit costs, price hikes, and expiry dates.
+            </p>
+
+            <!-- 3 One-Click Realistic Visual Invoice Presets -->
+            <div class="bg-canvas rounded-2xl p-3.5 border border-earth/15 space-y-2">
+              <p class="text-[11px] font-extrabold uppercase tracking-wider text-earth/65">⚡ Instant Test Invoices (Generates Visual Bill & Runs OCR)</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button onclick="runPresetInvoice('lahore')" class="p-2.5 rounded-xl bg-white hover:border-garden border border-earth/15 text-left transition shadow-sm">
+                  <p class="text-xs font-extrabold text-earth">🧾 Lahore Mandi Bill</p>
+                  <p class="text-[10px] text-earth/60 mt-0.5">Tomatoes (+25% hike) & Chicken</p>
+                </button>
+                <button onclick="runPresetInvoice('bakery')" class="p-2.5 rounded-xl bg-white hover:border-garden border border-earth/15 text-left transition shadow-sm">
+                  <p class="text-xs font-extrabold text-earth">🍓 Sara's Bakery Bill</p>
+                  <p class="text-[10px] text-earth/60 mt-0.5">Strawberries (1d) & Mascarpone</p>
+                </button>
+                <button onclick="runPresetInvoice('unlabeled')" class="p-2.5 rounded-xl bg-white hover:border-garden border border-earth/15 text-left transition shadow-sm">
+                  <p class="text-xs font-extrabold text-earth">🏷️ Unlabeled Crate</p>
+                  <p class="text-[10px] text-earth/60 mt-0.5">No date printed → Default rule</p>
+                </button>
+              </div>
+            </div>
+
+            <!-- Live Camera Viewfinder -->
+            <div id="camera-container" class="hidden relative rounded-2xl overflow-hidden bg-black aspect-video border-2 border-garden shadow-inner">
+              <video id="camera-video" autoplay playsinline class="w-full h-full object-cover"></video>
+              <div class="laser-line absolute inset-x-4 h-0.5 bg-garden shadow-[0_0_12px_#4CAF50]"></div>
+              <div class="absolute inset-x-0 bottom-3 flex items-center justify-center gap-3 px-4">
+                <button onclick="captureCameraPhoto()" class="px-5 py-2.5 rounded-full bg-garden hover:bg-garden-dark text-white text-xs font-extrabold shadow-lg flex items-center gap-2">
+                  <i data-lucide="aperture" class="w-4 h-4"></i> Capture & Scan Receipt
+                </button>
+                <button onclick="stopLiveCamera()" class="px-3.5 py-2.5 rounded-full bg-berry text-white text-xs font-bold shadow-lg">
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <!-- Native File / Mobile Camera Upload Dropzone -->
+            <label for="invoice-file-input" class="block border-2 border-dashed border-garden/45 hover:border-garden bg-canvas/60 rounded-2xl p-5 text-center cursor-pointer transition">
+              <input id="invoice-file-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleFileImageScan(event)" />
+              <div class="flex flex-col items-center gap-1.5">
+                <div class="w-11 h-11 rounded-2xl bg-garden/15 text-garden-dark flex items-center justify-center">
+                  <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                </div>
+                <p class="text-sm font-extrabold text-earth">Take Photo or Upload Invoice / Label Image</p>
+                <p class="text-[11px] text-earth/60">Works on Android, iOS & Laptop • Extracts items, prices & dates</p>
+              </div>
+            </label>
+
+            <!-- Captured / Rendered Receipt Preview + OCR Progress -->
+            <div id="ocr-workspace" class="hidden bg-canvas rounded-2xl p-4 border border-earth/15 space-y-3">
+              <div class="flex items-center justify-between">
+                <span id="ocr-status-label" class="text-xs font-extrabold text-garden-dark flex items-center gap-1.5">
+                  <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Running Tesseract AI OCR...
+                </span>
+                <span id="ocr-progress-pct" class="text-xs font-bold text-earth">0%</span>
+              </div>
+              <div class="w-full h-2 bg-earth/10 rounded-full overflow-hidden">
+                <div id="ocr-progress-bar" class="h-full bg-garden transition-all duration-200" style="width: 10%"></div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <p class="text-[10px] font-bold uppercase text-earth/60 mb-1">Scanned Receipt Image</p>
+                  <canvas id="receipt-canvas" class="w-full rounded-xl border border-earth/15 bg-white shadow-sm"></canvas>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold uppercase text-earth/60 mb-1">Raw OCR Extracted Text</p>
+                  <pre id="ocr-raw-text" class="w-full h-44 overflow-y-auto p-2.5 rounded-xl bg-white border border-earth/15 text-[10px] font-mono text-earth/85 whitespace-pre-wrap">Scanning...</pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- Parsed Structured Line Items Ready to Commit -->
+            <div id="parsed-scan-results" class="hidden bg-white rounded-2xl p-4 border-2 border-garden shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-earth">✅ Parsed Invoice Items & Expiry Dates</h3>
+                  <p class="text-[11px] text-earth/65">Review extracted quantities, updated prices, and shelf-life before adding.</p>
+                </div>
+                <button onclick="commitParsedItems()" class="px-4 py-2 rounded-xl bg-garden hover:bg-garden-dark text-white text-xs font-extrabold shadow-sm transition">
+                  + Add All to Expiry Radar
+                </button>
+              </div>
+              <div id="parsed-items-container" class="divide-y divide-earth/10"></div>
+            </div>
+          </div>
+
+          <!-- Right Column: Unlabeled Fresh Produce Quick Entry -->
+          <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm space-y-4 h-fit">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-earth/10 text-earth">No-Date Label Fallback</span>
+              <h2 class="text-lg font-extrabold text-earth mt-1">Manual Entry & Default Shelf-Life</h2>
+              <p class="text-xs text-earth/70 mt-0.5">Fresh produce crates often lack printed dates. Pick a category to apply smart default expiry days.</p>
+            </div>
+
+            <form onsubmit="handleManualAdd(event)" class="space-y-3">
+              <div>
+                <label class="block text-xs font-bold text-earth mb-1">Ingredient Name</label>
+                <input type="text" id="manual-name" required placeholder="e.g., Fresh Strawberries or Brioche Buns" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-earth mb-1">Quantity & Unit</label>
+                  <div class="flex gap-1.5">
+                    <input type="number" step="0.1" id="manual-qty" required value="3.0" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+                    <select id="manual-unit" class="px-2.5 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">
+                      <option value="kg">kg</option>
+                      <option value="L">L</option>
+                      <option value="pcs">pcs</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold text-earth mb-1">Unit Cost (<span class="currency-code">PKR</span>)</label>
+                  <input type="number" step="0.01" id="manual-cost" required value="450" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-earth mb-1">Category Default Rule</label>
+                  <select id="manual-category" onchange="applyDefaultShelfLife()" class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">
+                    <option value="berries">Berries / Greens (1 Day)</option>
+                    <option value="meat">Poultry / Fish (1 Day)</option>
+                    <option value="produce">Tomatoes / Bakery (2 Days)</option>
+                    <option value="dairy">Sealed Dairy / Eggs (5 Days)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-bold text-earth mb-1">Expires In (Days)</label>
+                  <input type="number" min="1" max="30" id="manual-days" required value="1" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+                </div>
+              </div>
+
+              <button type="submit" class="w-full py-3 rounded-xl bg-earth hover:bg-earth/90 text-white text-xs sm:text-sm font-extrabold shadow-sm transition">
+                + Add Ingredient to Expiry Radar
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 3: AI RECIPE & DAILY SPECIAL GENERATOR WITH MARGIN GUARD        -->
+      <!-- =================================================================== -->
+      <section id="view-specials" class="hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Left: AI Chef & Margin Guard -->
+          <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-citrus/15 text-citrus">AI Chef + Margin Guard™</span>
+                <h2 class="text-lg sm:text-xl font-extrabold text-earth mt-1">Daily Special (Never Below Cost)</h2>
+              </div>
+              <select id="special-ingredient-select" onchange="loadRecipeForIngredient(this.value)" class="px-3 py-2.5 rounded-xl bg-canvas border border-earth/15 text-xs font-extrabold text-earth"></select>
+            </div>
+
+            <!-- Recipe Card -->
+            <div class="bg-canvas rounded-2xl p-4 border border-earth/15 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <span id="recipe-urgency-tag" class="inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-berry text-white uppercase tracking-wider">Uses Critical Stock</span>
+                  <h3 id="recipe-title" class="text-base sm:text-lg font-extrabold text-earth mt-1">Fresh Strawberry Mascarpone Brioche Tart</h3>
+                  <p id="recipe-desc" class="text-xs text-earth/75 mt-0.5">Hand-crafted flaky tart layered with whipped vanilla mascarpone and macerated ripe strawberries.</p>
+                </div>
+                <span id="recipe-emoji" class="text-3xl bg-white p-2.5 rounded-2xl shadow-sm shrink-0">🍓</span>
+              </div>
+
+              <!-- Dynamic Cost & Floor Readout -->
+              <div class="grid grid-cols-3 gap-2 pt-2 border-t border-earth/10 text-center">
+                <div class="bg-white p-2.5 rounded-xl">
+                  <p class="text-[10px] sm:text-[11px] text-earth/60">Updated Cost/Portion</p>
+                  <p id="calc-ing-cost" class="text-xs sm:text-sm font-extrabold text-earth">Rs 220</p>
+                </div>
+                <div class="bg-white p-2.5 rounded-xl">
+                  <p class="text-[10px] sm:text-[11px] text-earth/60">Margin Guard Floor</p>
+                  <p id="calc-min-floor" class="text-xs sm:text-sm font-extrabold text-citrus">Rs 320</p>
+                </div>
+                <div class="bg-white p-2.5 rounded-xl">
+                  <p class="text-[10px] sm:text-[11px] text-earth/60">Net Profit/Portion</p>
+                  <p id="calc-net-profit" class="text-xs sm:text-sm font-extrabold text-garden-dark">Rs 380</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Margin-Protected Price Input -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <div class="flex justify-between items-center mb-1">
+                  <label class="text-xs font-bold text-earth">Selling Price (<span class="currency-code">PKR</span>)</label>
+                  <span id="margin-badge" class="text-[10px] font-extrabold text-garden-dark bg-garden/15 px-2 py-0.5 rounded-full">63% Margin Safe</span>
+                </div>
+                <input type="number" step="1" id="special-price-input" value="600" oninput="validateMarginGuard()" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border-2 border-garden text-base font-extrabold text-earth focus:outline-none" />
+                <p id="margin-guard-warning" class="hidden text-[11px] font-bold text-berry mt-1">
+                  🛡️ Margin Guard Locked: Cannot sell below safe ingredient cost floor! Auto-restored.
+                </p>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-earth mb-1">Pre-Cook Batch Cap (Portions)</label>
+                <input type="number" min="2" max="50" id="special-portions-input" value="10" oninput="updatePromoPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-earth/15 text-base font-extrabold text-earth focus:outline-none" />
+                <p class="text-[11px] text-earth/60 mt-1">Customers reserve before you start cooking.</p>
+              </div>
+            </div>
+
+            <button onclick="publishDailySpecial()" class="w-full py-3.5 rounded-xl bg-garden hover:bg-garden-dark text-white font-extrabold text-xs sm:text-sm shadow-md shadow-garden/20 transition flex items-center justify-center gap-2">
+              <i data-lucide="rocket" class="w-4 h-4"></i> Publish Daily Special & Open Pre-Cook Reservations
+            </button>
+          </div>
+
+          <!-- Right: 1-Tap Social Sharing Card -->
+          <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-earth/10 text-earth">1-Tap Social Loop</span>
+                <span class="text-xs font-bold text-garden-dark">@foodloopfresh</span>
+              </div>
+              <h2 class="text-lg font-extrabold text-earth">Share Daily Special in 1 Tap</h2>
+              <p class="text-xs text-earth/70">Never forget to promote your daily special. Send directly to WhatsApp or copy for Instagram & Facebook.</p>
+
+              <div class="bg-canvas rounded-2xl p-3.5 border border-earth/15 space-y-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-7 h-7 rounded-full bg-garden text-white flex items-center justify-center text-xs font-extrabold">FL</div>
+                  <div>
+                    <p class="text-xs font-extrabold text-earth">Sara's Artisan Bakery</p>
+                    <p class="text-[10px] text-earth/60">Zero-Waste Daily Special • Pre-Order Link</p>
+                  </div>
+                </div>
+                <textarea id="social-caption-box" rows="6" class="w-full bg-white rounded-xl p-3 text-xs text-earth leading-relaxed border border-earth/10 focus:outline-none"></textarea>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <button onclick="shareToWhatsApp()" class="py-2.5 px-2 rounded-xl bg-[#25D366] hover:opacity-90 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition">
+                <span>💬</span> WhatsApp
+              </button>
+              <button onclick="copySocialCaption('Instagram')" class="py-2.5 px-2 rounded-xl bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#F77737] hover:opacity-90 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition">
+                <span>📸</span> Instagram
+              </button>
+              <button onclick="copySocialCaption('Facebook')" class="py-2.5 px-2 rounded-xl bg-[#1877F2] hover:opacity-90 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition">
+                <span>📘</span> Facebook
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 4: PRE-COOKING RESERVATIONS & 2% COMMISSION LEDGER              -->
+      <!-- =================================================================== -->
+      <section id="view-reservations" class="hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Customer Pre-Order Portal -->
+          <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-garden/15 text-garden-dark">Reserve Before Cook™</span>
+                <h2 class="text-lg sm:text-xl font-extrabold text-earth mt-1">Customer Pre-Cooking Reservation Portal</h2>
+              </div>
+              <span id="live-status-pill" class="px-3 py-1 rounded-full text-xs font-extrabold bg-citrus/15 text-citrus">🔥 2 Portions Left!</span>
+            </div>
+
+            <div class="bg-canvas rounded-2xl p-4 sm:p-5 border border-earth/15 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 id="preorder-title" class="text-base sm:text-lg font-extrabold text-earth">🍓 Fresh Strawberry Mascarpone Brioche Tart</h3>
+                  <p id="preorder-subtitle" class="text-xs text-earth/75 mt-0.5">Made fresh from peak-ripe harvest • Zero waste • Pickup 5:30 PM</p>
+                </div>
+                <div class="sm:text-right">
+                  <p id="preorder-price" class="text-xl sm:text-2xl font-extrabold text-garden-dark">Rs 600</p>
+                  <p class="text-[11px] text-earth/60">per portion</p>
+                </div>
+              </div>
+
+              <!-- Progress Bar -->
+              <div class="space-y-1.5">
+                <div class="flex justify-between text-xs font-bold">
+                  <span class="text-earth">Reserved Before Cooking:</span>
+                  <span id="preorder-count-text" class="text-garden-dark">8 / 10 portions reserved</span>
+                </div>
+                <div class="w-full h-3 bg-earth/10 rounded-full overflow-hidden">
+                  <div id="preorder-progress-bar" class="h-full bg-garden rounded-full transition-all duration-300" style="width: 80%"></div>
+                </div>
+              </div>
+
+              <!-- Customer Reserve Form -->
+              <form onsubmit="handleCustomerReserve(event)" class="pt-3 border-t border-earth/10 flex flex-col sm:flex-row gap-2.5">
+                <input type="text" id="cust-name" required placeholder="Customer Name (e.g., Hina Malik)" class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-earth/15 text-xs font-medium focus:outline-none focus:border-garden" />
+                <select id="cust-qty" class="px-3 py-2.5 rounded-xl bg-white border border-earth/15 text-xs font-extrabold text-earth">
+                  <option value="1">1 Portion</option>
+                  <option value="2">2 Portions</option>
+                </select>
+                <button type="submit" id="btn-reserve-now" class="px-5 py-2.5 rounded-xl bg-garden hover:bg-garden-dark text-white text-xs font-extrabold shadow-sm transition whitespace-nowrap">
+                  Reserve Before Cook
+                </button>
+              </form>
+            </div>
+
+            <!-- Confirmed Pre-Orders List -->
+            <div class="space-y-2">
+              <h4 class="text-xs font-extrabold uppercase tracking-wider text-earth/60">Live Kitchen Reservation Queue</h4>
+              <div id="reservations-list" class="divide-y divide-earth/10 bg-canvas/60 rounded-2xl border border-earth/10 px-4"></div>
+            </div>
+          </div>
+
+          <!-- 98% Owner Profit vs 2% Commission Breakdown -->
+          <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm space-y-4 h-fit">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-earth/10 text-earth">Free App • 2% Commission Only</span>
+              <h2 class="text-lg font-extrabold text-earth mt-1">Batch Profit & 2% Fee Ledger</h2>
+              <p class="text-xs text-earth/70 mt-0.5">Zero monthly subscription. FreshFoodLoop only takes 2% on confirmed pre-cook reservations.</p>
+            </div>
+
+            <div class="bg-canvas rounded-2xl p-4 border border-earth/15 space-y-3 text-xs">
+              <div class="flex justify-between py-1.5 border-b border-earth/10">
+                <span class="text-earth/75">Gross Pre-Cook Sales</span>
+                <span id="ledger-gross" class="font-extrabold text-earth">Rs 4,800</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-earth/10">
+                <span class="text-earth/75">FreshFoodLoop Fee (2%)</span>
+                <span id="ledger-fee" class="font-bold text-citrus">-Rs 96</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-earth/10">
+                <span class="text-earth/75">Rescued Ingredient Cost</span>
+                <span id="ledger-cost" class="font-bold text-earth">-Rs 1,760</span>
+              </div>
+              <div class="flex justify-between pt-1 text-sm">
+                <span class="font-extrabold text-earth">Guaranteed Net Owner Profit</span>
+                <span id="ledger-net" class="font-extrabold text-garden-dark">Rs 2,944</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-garden/10 border border-garden/25 text-xs text-earth/85 leading-relaxed">
+              <strong class="text-garden-dark">🌱 Zero Unsold Food:</strong> Because 8/10 portions are reserved before turning on the oven, Sara's Bakery eliminates spoilage and locks in profit upfront.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 5: WASTE & PROFIT IMPACT TRACKER (ANALYTICS)                    -->
+      <!-- =================================================================== -->
+      <section id="view-analytics" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-earth/10 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-earth">Waste Prevention & Margin Impact</h2>
+            <p class="text-xs text-earth/70">Real-time financial savings from rescued ingredients and protected daily specials.</p>
+          </div>
+          <button onclick="resetDemoData()" class="self-start sm:self-center px-4 py-2 rounded-xl border border-earth/20 hover:bg-canvas text-xs font-bold text-earth transition">
+            ↻ Reset Demo Kitchen Data
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-2xl p-5 border border-earth/10 shadow-sm">
+            <p class="text-xs font-semibold text-earth/65">Total Spoilage Saved</p>
+            <p id="stat-money-saved" class="text-2xl font-extrabold text-garden-dark mt-1">Rs 18,450</p>
+            <p class="text-[11px] text-garden font-bold mt-1">↑ 38% reduction in bin waste</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-earth/10 shadow-sm">
+            <p class="text-xs font-semibold text-earth/65">Food Rescued from Bin</p>
+            <p id="stat-kg-saved" class="text-2xl font-extrabold text-earth mt-1">18.4 kg</p>
+            <p class="text-[11px] text-earth/60 mt-1">FIFO Expiry Radar compliance</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-earth/10 shadow-sm">
+            <p class="text-xs font-semibold text-earth/65">Active Pre-Cook Orders</p>
+            <p id="stat-reservations" class="text-2xl font-extrabold text-citrus mt-1">8 / 10</p>
+            <p class="text-[11px] text-earth/60 mt-1">Sold before prep begins</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-earth/10 shadow-sm">
+            <p class="text-xs font-semibold text-earth/65">Owner Net Revenue (98%)</p>
+            <p id="stat-owner-profit" class="text-2xl font-extrabold text-earth mt-1">Rs 4,704</p>
+            <p class="text-[11px] text-earth/60 mt-1">2% FreshFoodLoop commission</p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE BOTTOM THUMB-FRIENDLY NAVIGATION BAR (Visible below md)        -->
+  <!-- ===================================================================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-earth/10 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+    <button onclick="switchTab('radar')" data-tab="radar" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-garden-dark font-bold relative">
+      <i data-lucide="radar" class="w-5 h-5"></i>
+      <span class="text-[10px] mt-0.5">Radar</span>
+      <span id="mob-badge-urgent" class="absolute -top-0.5 right-1 px-1.5 rounded-full text-[9px] font-extrabold bg-berry text-white">2</span>
+    </button>
+
+    <button onclick="switchTab('scanner')" data-tab="scanner" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-earth/65 font-semibold">
+      <i data-lucide="scan-line" class="w-5 h-5"></i>
+      <span class="text-[10px] mt-0.5">Scan</span>
+    </button>
+
+    <button onclick="switchTab('specials')" data-tab="specials" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-earth/65 font-semibold">
+      <i data-lucide="chef-hat" class="w-5 h-5"></i>
+      <span class="text-[10px] mt-0.5">Specials</span>
+    </button>
+
+    <button onclick="switchTab('reservations')" data-tab="reservations" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-earth/65 font-semibold relative">
+      <i data-lucide="shopping-bag" class="w-5 h-5"></i>
+      <span class="text-[10px] mt-0.5">Reserve</span>
+      <span id="mob-badge-orders" class="absolute -top-0.5 right-0.5 px-1.5 rounded-full text-[9px] font-extrabold bg-garden text-white">8/10</span>
+    </button>
+
+    <button onclick="switchTab('analytics')" data-tab="analytics" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-earth/65 font-semibold">
+      <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+      <span class="text-[10px] mt-0.5">Profit</span>
+    </button>
+  </nav>
+
+  <!-- ======================================================================= -->
+  <!-- APPLICATION JAVASCRIPT (OCR, CAMERA, MARGIN GUARD & STATE PERSISTENCE)  -->
+  <!-- ======================================================================= -->
+  <script>
+    const USD_RATE = 278;
+
+    const DEFAULT_STATE = {
+      currency: 'PKR',
+      inventory: [
+        {
+          id: 'inv-1',
+          name: 'Fresh Strawberries',
+          qty: 3.0,
+          unit: 'kg',
+          costPerUnit: 520,
+          prevCost: 480,
+          daysLeft: 1,
+          lot: 'LOT #STR-402 • Cooler Shelf 1',
+          emoji: '🍓',
+          recipe: {
+            title: 'Fresh Strawberry Mascarpone Brioche Tart',
+            desc: 'Flaky artisan tart layered with whipped vanilla mascarpone and macerated peak-ripe strawberries.',
+            ingCostPerPortion: 220,
+            suggestedPrice: 600
+          }
+        },
+        {
+          id: 'inv-2',
+          name: 'Chicken Breast',
+          qty: 6.5,
+          unit: 'kg',
+          costPerUnit: 680,
+          prevCost: 680,
+          daysLeft: 1,
+          lot: 'LOT #CHK-892 • Walk-In Cooler 2',
+          emoji: '🍗',
+          recipe: {
+            title: 'Herb-Crusted Pesto Chicken Ciabatta Panini',
+            desc: 'Grilled rosemary chicken breast with melted mozzarella and house basil pesto on toasted ciabatta.',
+            ingCostPerPortion: 260,
+            suggestedPrice: 650
+          }
+        },
+        {
+          id: 'inv-3',
+          name: 'Vine Tomatoes',
+          qty: 12.0,
+          unit: 'kg',
+          costPerUnit: 250,
+          prevCost: 200,
+          daysLeft: 2,
+          lot: 'LOT #VF-04 • Lahore Fresh Mandi',
+          emoji: '🍅',
+          recipe: {
+            title: 'Roasted Vine Tomato & Basil Focaccia',
+            desc: 'Slow-roasted heirloom vine tomatoes with garlic confit, fresh basil, and sea salt on warm focaccia.',
+            ingCostPerPortion: 150,
+            suggestedPrice: 450
+          }
+        },
+        {
+          id: 'inv-4',
+          name: 'Organic Whole Milk',
+          qty: 10.0,
+          unit: 'L',
+          costPerUnit: 210,
+          prevCost: 210,
+          daysLeft: 5,
+          lot: 'LOT #DRY-119 • Local Dairy Sealed',
+          emoji: '🥛',
+          recipe: {
+            title: 'Cardamom & Pistachio Artisan Firni',
+            desc: 'Slow-simmered organic whole milk dessert infused with green cardamom and roasted pistachios.',
+            ingCostPerPortion: 120,
+            suggestedPrice: 350
+          }
+        }
+      ],
+      activeSpecial: {
+        ingredientId: 'inv-1',
+        title: 'Fresh Strawberry Mascarpone Brioche Tart',
+        desc: 'Flaky artisan tart layered with whipped vanilla mascarpone and macerated peak-ripe strawberries.',
+        ingCostPerPortion: 220,
+        price: 600,
+        totalPortions: 10,
+        reservedPortions: 8,
+        emoji: '🍓'
+      },
+      reservations: [
+        { name: 'Ayesha Khan', qty: 2, time: '12 mins ago' },
+        { name: 'Bilal Ahmed', qty: 3, time: '25 mins ago' },
+        { name: 'Zainab Tariq', qty: 2, time: '40 mins ago' },
+        { name: 'Usman Raza', qty: 1, time: '1 hr ago' }
+      ],
+      stats: {
+        moneySaved: 18450,
+        kgSaved: 18.4
+      }
+    };
+
+    let appState = JSON.parse(localStorage.getItem('freshfoodloop_pwa_v2')) || JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let currentFilter = 'all';
+    let parsedScanQueue = [];
+    let activeMediaStream = null;
+
+    function saveState() {
+      localStorage.setItem('freshfoodloop_pwa_v2', JSON.stringify(appState));
+      updateStatsUI();
+    }
+
+    function formatMoney(pkrAmount) {
+      if (appState.currency === 'USD') {
+        return '$' + (pkrAmount / USD_RATE).toFixed(2);
+      }
+      return 'Rs ' + Math.round(pkrAmount).toLocaleString();
+    }
+
+    function toDisplayNumber(pkrAmount) {
+      if (appState.currency === 'USD') {
+        return Number((pkrAmount / USD_RATE).toFixed(2));
+      }
+      return Math.round(pkrAmount);
+    }
+
+    function fromDisplayNumber(displayVal) {
+      if (appState.currency === 'USD') {
+        return displayVal * USD_RATE;
+      }
+      return displayVal;
+    }
+
+    function setCurrency(curr) {
+      appState.currency = curr;
+      const deskSel = document.getElementById('currency-select-desk');
+      const mobSel = document.getElementById('currency-select-mob');
+      if (deskSel) deskSel.value = curr;
+      if (mobSel) mobSel.value = curr;
+      document.querySelectorAll('.currency-code').forEach(el => el.textContent = curr);
+      saveState();
+      renderInventory();
+      populateSpecialDropdown();
+      renderReservationsPortal();
+      showToast(`💱 Currency switched to ${curr}`);
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bg = type === 'error' ? 'bg-berry' : type === 'warning' ? 'bg-citrus' : 'bg-earth';
+      toast.className = `${bg} text-white pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-xs font-bold flex items-center justify-between gap-3 transition-all`;
+      toast.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100">✕</button>`;
+      container.appendChild(toast);
+      setTimeout(() => { if (toast.parentElement) toast.remove(); }, 4200);
+    }
+
+    function switchTab(tabName) {
+      ['radar', 'scanner', 'specials', 'reservations', 'analytics'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+      });
+      document.getElementById(`view-${tabName}`).classList.remove('hidden');
+
+      if (tabName !== 'scanner' && activeMediaStream) {
+        stopLiveCamera();
+      }
+
+      document.querySelectorAll('.side-nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('bg-garden/15', 'text-garden-dark', 'font-bold');
+          btn.classList.remove('text-earth/75', 'font-semibold');
+        } else {
+          btn.classList.remove('bg-garden/15', 'text-garden-dark', 'font-bold');
+          btn.classList.add('text-earth/75', 'font-semibold');
+        }
+      });
+
+      document.querySelectorAll('.mob-nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabName) {
+          btn.classList.add('text-garden-dark', 'font-bold');
+          btn.classList.remove('text-earth/65', 'font-semibold');
+        } else {
+          btn.classList.remove('text-garden-dark', 'font-bold');
+          btn.classList.add('text-earth/65', 'font-semibold');
+        }
+      });
+
+      if (tabName === 'specials') {
+        populateSpecialDropdown();
+      } else if (tabName === 'reservations') {
+        renderReservationsPortal();
+      } else if (tabName === 'analytics') {
+        updateStatsUI();
+      }
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.filter-pill').forEach(p => {
+        p.classList.remove('bg-earth', 'text-white');
+      });
+      document.getElementById(`filter-${filter}`).classList.add('bg-earth', 'text-white');
+      renderInventory();
+    }
+
+    function renderInventory() {
+      const grid = document.getElementById('inventory-grid');
+      const query = document.getElementById('inventory-search').value.toLowerCase();
+      const sorted = [...appState.inventory].sort((a, b) => a.daysLeft - b.daysLeft);
+
+      const filtered = sorted.filter(item => {
+        const match = item.name.toLowerCase().includes(query) || item.lot.toLowerCase().includes(query);
+        if (!match) return false;
+        if (currentFilter === 'critical') return item.daysLeft <= 1;
+        if (currentFilter === 'warning') return item.daysLeft === 2;
+        if (currentFilter === 'safe') return item.daysLeft >= 3;
+        return true;
+      });
+
+      const urgentCount = appState.inventory.filter(i => i.daysLeft <= 1).length;
+      document.getElementById('desk-badge-urgent').textContent = urgentCount;
+      document.getElementById('mob-badge-urgent').textContent = urgentCount;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-earth/10 text-xs text-earth/65">No ingredients match this filter. Try scanning a receipt in the Scan tab!</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(item => {
+        let badgeStyle = 'bg-garden/15 text-garden-dark';
+        let borderStyle = 'border-earth/10';
+        let label = `${item.daysLeft} Days Safe`;
+        let barColor = 'bg-garden';
+        let barWidth = '85%';
+
+        if (item.daysLeft <= 1) {
+          badgeStyle = 'bg-berry text-white';
+          borderStyle = 'border-berry/45';
+          label = '1 Day Left • Critical';
+          barColor = 'bg-berry';
+          barWidth = '18%';
+        } else if (item.daysLeft === 2) {
+          badgeStyle = 'bg-citrus text-white';
+          borderStyle = 'border-citrus/45';
+          label = '2 Days Left • Radar';
+          barColor = 'bg-citrus';
+          barWidth = '48%';
+        }
+
+        const priceDiff = item.costPerUnit - item.prevCost;
+        const priceBadge = priceDiff > 0
+          ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-citrus/15 text-citrus">↑ +${formatMoney(priceDiff)} hike</span>`
+          : `<span class="text-[10px] font-medium text-earth/50">Cost stable</span>`;
+
+        return `
+          <div class="bg-white rounded-2xl p-4 border-2 ${borderStyle} shadow-sm flex flex-col justify-between space-y-3 transition hover:shadow-md">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-10 h-10 rounded-xl bg-canvas flex items-center justify-center text-xl shrink-0">${item.emoji || '🥬'}</span>
+                  <div>
+                    <h3 class="text-sm font-extrabold text-earth leading-snug">${item.name} <span class="font-semibold text-earth/70">(${item.qty} ${item.unit})</span></h3>
+                    <p class="text-[11px] text-earth/60">${item.lot}</p>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold whitespace-nowrap ${badgeStyle}">${label}</span>
+              </div>
+
+              <div class="w-full h-1.5 bg-earth/10 rounded-full overflow-hidden">
+                <div class="h-full ${barColor} rounded-full" style="width: ${barWidth}"></div>
+              </div>
+
+              <div class="flex items-center justify-between text-xs pt-0.5">
+                <span class="text-earth/80">Unit Cost: <strong class="text-earth">${formatMoney(item.costPerUnit)}/${item.unit}</strong></span>
+                ${priceBadge}
+              </div>
+            </div>
+
+            <div class="pt-2.5 border-t border-earth/10 flex items-center gap-2">
+              <button onclick="openSpecialForIngredient('${item.id}')" class="flex-1 py-2 px-3 rounded-xl bg-garden hover:bg-garden-dark text-white text-xs font-extrabold transition">
+                👨‍🍳 Prep Special
+              </button>
+              <button onclick="markIngredientUsed('${item.id}')" class="py-2 px-3 rounded-xl bg-canvas hover:bg-earth/10 text-earth text-xs font-bold transition">
+                ✓ Used
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function markIngredientUsed(id) {
+      const idx = appState.inventory.findIndex(i => i.id === id);
+      if (idx === -1) return;
+      const item = appState.inventory[idx];
+      const savedVal = item.qty * item.costPerUnit;
+      appState.stats.moneySaved += savedVal;
+      appState.stats.kgSaved += item.unit === 'kg' ? item.qty : item.qty * 0.5;
+      appState.inventory.splice(idx, 1);
+      saveState();
+      renderInventory();
+      showToast(`🎉 ${item.name} used before expiry! Saved ${formatMoney(savedVal)}.`);
+    }
+
+    function openSpecialForIngredient(id) {
+      switchTab('specials');
+      document.getElementById('special-ingredient-select').value = id;
+      loadRecipeForIngredient(id);
+    }
+
+    async function startLiveCamera() {
+      const camBox = document.getElementById('camera-container');
+      const video = document.getElementById('camera-video');
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('📷 Live camera unavailable on this browser — use Photo Upload or Preset Bills below.', 'warning');
+          return;
+        }
+        activeMediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = activeMediaStream;
+        camBox.classList.remove('hidden');
+        showToast('📷 Camera ready! Point at any supplier invoice or expiry label.');
+      } catch (err) {
+        showToast('📷 Camera permission blocked or no webcam found. Use Photo Upload or 1-Click Test Bills.', 'warning');
+      }
+    }
+
+    function stopLiveCamera() {
+      if (activeMediaStream) {
+        activeMediaStream.getTracks().forEach(track => track.stop());
+        activeMediaStream = null;
+      }
+      document.getElementById('camera-container').classList.add('hidden');
+    }
+
+    function captureCameraPhoto() {
+      const video = document.getElementById('camera-video');
+      const canvas = document.getElementById('receipt-canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      stopLiveCamera();
+      runTesseractOnCanvas(canvas);
+    }
+
+    function handleFileImageScan(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.getElementById('receipt-canvas');
+          const maxW = 700;
+          const scale = Math.min(1, maxW / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          runTesseractOnCanvas(canvas);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function runPresetInvoice(presetKey) {
+      const canvas = document.getElementById('receipt-canvas');
+      canvas.width = 520;
+      canvas.height = 360;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#111827';
+      ctx.font = 'bold 20px monospace';
+
+      let lines = [];
+      if (presetKey === 'lahore') {
+        lines = [
+          'LAHORE FRESH MANDI WHOLESALE',
+          'INVOICE #LHR-9042',
+          '--------------------------------',
+          'Vine Tomatoes  10 kg  Rs 250  EXP 2 DAYS',
+          'Chicken Breast  5 kg  Rs 740  EXP 1 DAY',
+          'Fresh Coriander 2 kg  Rs 180  EXP 1 DAY',
+          '--------------------------------',
+          'TOTAL PAID: PKR 6,560'
+        ];
+      } else if (presetKey === 'bakery') {
+        lines = [
+          'SWAT & MURREE BERRY SUPPLIERS',
+          'INVOICE #SB-4410',
+          '--------------------------------',
+          'Fresh Strawberries 4 kg Rs 580 EXP 1 DAY',
+          'Mascarpone Cheese  3 kg Rs 950 EXP 2 DAYS',
+          'Brioche Buns      24 pcs Rs 65 EXP 2 DAYS',
+          '--------------------------------',
+          'TOTAL PAID: PKR 6,730'
+        ];
+      } else {
+        lines = [
+          'FARM DIRECT PRODUCE CRATE',
+          'BATCH #UNLABELED-09',
+          '--------------------------------',
+          'Baby Spinach    3 kg  Rs 220  NO DATE',
+          'Sweet Basil     2 kg  Rs 300  NO DATE',
+          '--------------------------------',
+          'APPLY DEFAULT SHELF LIFE'
+        ];
+      }
+
+      lines.forEach((line, idx) => {
+        ctx.font = idx === 0 ? 'bold 19px monospace' : '16px monospace';
+        ctx.fillText(line, 24, 42 + idx * 36);
+      });
+
+      runTesseractOnCanvas(canvas);
+    }
+
+    async function runTesseractOnCanvas(canvas) {
+      const workspace = document.getElementById('ocr-workspace');
+      const statusLabel = document.getElementById('ocr-status-label');
+      const progressPct = document.getElementById('ocr-progress-pct');
+      const progressBar = document.getElementById('ocr-progress-bar');
+      const rawTextEl = document.getElementById('ocr-raw-text');
+
+      workspace.classList.remove('hidden');
+      document.getElementById('parsed-scan-results').classList.add('hidden');
+      rawTextEl.textContent = 'Initializing AI OCR engine...';
+      progressBar.style.width = '15%';
+      progressPct.textContent = '15%';
+
+      try {
+        const result = await Tesseract.recognize(canvas, 'eng', {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.max(20, Math.round(m.progress * 100));
+              progressBar.style.width = pct + '%';
+              progressPct.textContent = pct + '%';
+              statusLabel.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Reading Receipt Text...`;
+              lucide.createIcons();
+            }
+          }
+        });
+
+        const text = result.data.text || '';
+        rawTextEl.textContent = text.trim() || '(No clear text detected — check lighting or enter manually)';
+        progressBar.style.width = '100%';
+        progressPct.textContent = '100%';
+        statusLabel.innerHTML = `✅ OCR Extraction Complete`;
+
+        parseExtractedReceiptText(text);
+      } catch (err) {
+        statusLabel.textContent = '⚠️ OCR Fallback Parser Active';
+        rawTextEl.textContent = 'Fallback parser engaged.';
+        parseExtractedReceiptText('');
+      }
+    }
+
+    function parseExtractedReceiptText(rawText) {
+      const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+      const extracted = [];
+
+      const lineRegex = /^([A-Za-z &]+?)\s+(\d+(?:\.\d+)?)\s*(kg|L|pcs|u)?\s+(?:Rs\.?|\$)?\s*(\d+(?:\.\d+)?)(?:.*?(?:EXP\s*(\d+)|NO DATE))?/i;
+
+      lines.forEach((line, index) => {
+        const match = line.match(lineRegex);
+        if (match && !/TOTAL|INVOICE|BATCH|LAHORE|SWAT|FARM/i.test(match[1])) {
+          const name = match[1].trim();
+          const qty = parseFloat(match[2]) || 2;
+          const unit = match[3] || 'kg';
+          const cost = parseFloat(match[4]) || 300;
+          const hasExplicitDays = Boolean(match[5]);
+          const daysLeft = hasExplicitDays ? parseInt(match[5], 10) : 1;
+
+          const existing = appState.inventory.find(i => i.name.toLowerCase() === name.toLowerCase());
+          const prevCost = existing ? existing.costPerUnit : cost;
+
+          extracted.push({
+            id: 'ocr-' + Date.now() + '-' + index,
+            name,
+            qty,
+            unit,
+            costPerUnit: cost,
+            prevCost,
+            daysLeft,
+            noDateApplied: !hasExplicitDays,
+            lot: `LOT #OCR-${Math.floor(100 + Math.random() * 899)}`,
+            emoji: getIngredientEmoji(name),
+            recipe: buildSmartRecipe(name, cost)
+          });
+        }
+      });
+
+      if (extracted.length === 0) {
+        extracted.push({
+          id: 'ocr-' + Date.now(),
+          name: 'Scanned Fresh Produce',
+          qty: 3.0,
+          unit: 'kg',
+          costPerUnit: 350,
+          prevCost: 300,
+          daysLeft: 1,
+          noDateApplied: true,
+          lot: 'LOT #PHOTO-SCAN',
+          emoji: '🥗',
+          recipe: buildSmartRecipe('Fresh Harvest Produce', 350)
+        });
+      }
+
+      parsedScanQueue = extracted;
+      renderParsedScanResults();
+    }
+
+    function getIngredientEmoji(name) {
+      const n = name.toLowerCase();
+      if (n.includes('strawberr') || n.includes('berr')) return '🍓';
+      if (n.includes('tomato')) return '🍅';
+      if (n.includes('chicken') || n.includes('meat')) return '🍗';
+      if (n.includes('milk') || n.includes('cheese') || n.includes('mascarpone')) return '🧀';
+      if (n.includes('spinach') || n.includes('basil') || n.includes('coriander')) return '🌿';
+      if (n.includes('bun') || n.includes('bread') || n.includes('brioche')) return '🥖';
+      return '🥬';
+    }
+
+    function buildSmartRecipe(name, unitCost) {
+      const ingCost = Math.round(unitCost * 0.38);
+      const suggested = Math.round(ingCost * 2.4);
+      return {
+        title: `Chef's Daily ${name} Special`,
+        desc: `Freshly crafted kitchen special featuring peak-fresh ${name.toLowerCase()}, priced with Margin Guard protection.`,
+        ingCostPerPortion: ingCost,
+        suggestedPrice: suggested
+      };
+    }
+
+    function renderParsedScanResults() {
+      const box = document.getElementById('parsed-scan-results');
+      const container = document.getElementById('parsed-items-container');
+      box.classList.remove('hidden');
+
+      container.innerHTML = parsedScanQueue.map((item, idx) => {
+        const hike = item.costPerUnit - item.prevCost;
+        return `
+          <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-earth">${item.emoji} ${item.name} (${item.qty} ${item.unit})</span>
+                ${hike > 0 ? `<span class="px-2 py-0.5 rounded bg-citrus/15 text-citrus font-extrabold text-[10px]">↑ +${formatMoney(hike)} Price Hike</span>` : ''}
+                ${item.noDateApplied ? `<span class="px-2 py-0.5 rounded bg-earth/10 text-earth font-bold text-[10px]">No Date → Default Applied</span>` : ''}
+              </div>
+              <p class="text-[11px] text-earth/65 mt-0.5">Unit Cost: <strong>${formatMoney(item.costPerUnit)}/${item.unit}</strong></p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label class="text-[11px] font-bold text-earth/75">Expiry (Days):</label>
+              <input type="number" min="1" max="30" value="${item.daysLeft}" onchange="parsedScanQueue[${idx}].daysLeft = parseInt(this.value, 10) || 1" class="w-16 px-2 py-1 rounded-lg bg-canvas border border-earth/20 font-extrabold text-earth text-xs" />
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function commitParsedItems() {
+      if (parsedScanQueue.length === 0) return;
+
+      let hikeMsg = '';
+      parsedScanQueue.forEach(scanned => {
+        if (scanned.costPerUnit > scanned.prevCost) {
+          const pct = Math.round(((scanned.costPerUnit - scanned.prevCost) / scanned.prevCost) * 100);
+          hikeMsg = `${scanned.name} increased +${pct}% (${formatMoney(scanned.prevCost)} → ${formatMoney(scanned.costPerUnit)}). Margin Guard updated recipe floors!`;
+        }
+        const existingIdx = appState.inventory.findIndex(i => i.name.toLowerCase() === scanned.name.toLowerCase());
+        if (existingIdx !== -1) {
+          appState.inventory[existingIdx] = { ...appState.inventory[existingIdx], ...scanned };
+        } else {
+          appState.inventory.unshift(scanned);
+        }
+      });
+
+      if (hikeMsg) {
+        document.getElementById('price-alert-text').textContent = hikeMsg;
+      }
+
+      parsedScanQueue = [];
+      document.getElementById('parsed-scan-results').classList.add('hidden');
+      saveState();
+      renderInventory();
+      switchTab('radar');
+      showToast('✅ Scanned items synced to Expiry Radar & Margin Guard!');
+    }
+
+    function applyDefaultShelfLife() {
+      const cat = document.getElementById('manual-category').value;
+      const rules = { berries: 1, meat: 1, produce: 2, dairy: 5 };
+      document.getElementById('manual-days').value = rules[cat] || 2;
+    }
+
+    function handleManualAdd(e) {
+      e.preventDefault();
+      const name = document.getElementById('manual-name').value.trim();
+      const qty = parseFloat(document.getElementById('manual-qty').value);
+      const unit = document.getElementById('manual-unit').value;
+      const rawCost = parseFloat(document.getElementById('manual-cost').value);
+      const costPkr = fromDisplayNumber(rawCost);
+      const days = parseInt(document.getElementById('manual-days').value, 10);
+
+      appState.inventory.unshift({
+        id: 'man-' + Date.now(),
+        name,
+        qty,
+        unit,
+        costPerUnit: costPkr,
+        prevCost: costPkr,
+        daysLeft: days,
+        lot: `LOT #MAN-${Math.floor(100 + Math.random() * 899)}`,
+        emoji: getIngredientEmoji(name),
+        recipe: buildSmartRecipe(name, costPkr)
+      });
+
+      saveState();
+      renderInventory();
+      e.target.reset();
+      switchTab('radar');
+      showToast(`✅ Added ${name} (${days}-day expiry rule).`);
+    }
+
+    function populateSpecialDropdown() {
+      const sel = document.getElementById('special-ingredient-select');
+      sel.innerHTML = appState.inventory.map(item =>
+        `<option value="${item.id}">${item.emoji} ${item.name} (${item.daysLeft}d left)</option>`
+      ).join('');
+      if (appState.activeSpecial && appState.inventory.some(i => i.id === appState.activeSpecial.ingredientId)) {
+        sel.value = appState.activeSpecial.ingredientId;
+      }
+      if (sel.value) loadRecipeForIngredient(sel.value);
+    }
+
+    function loadRecipeForIngredient(id) {
+      const item = appState.inventory.find(i => i.id === id) || appState.inventory[0];
+      if (!item) return;
+
+      document.getElementById('recipe-urgency-tag').textContent = item.daysLeft <= 1
+        ? `🚨 Critical <24h Stock (${item.qty} ${item.unit})`
+        : `⚠️ ${item.daysLeft}-Day Radar Stock (${item.qty} ${item.unit})`;
+
+      document.getElementById('recipe-title').textContent = item.recipe.title;
+      document.getElementById('recipe-desc').textContent = item.recipe.desc;
+      document.getElementById('recipe-emoji').textContent = item.emoji;
+
+      const ingCostPkr = item.recipe.ingCostPerPortion;
+      const minFloorPkr = Math.ceil(ingCostPkr * 1.45);
+      const initialPricePkr = Math.max(item.recipe.suggestedPrice, minFloorPkr);
+
+      document.getElementById('calc-ing-cost').textContent = formatMoney(ingCostPkr);
+      document.getElementById('calc-min-floor').textContent = formatMoney(minFloorPkr);
+
+      const priceInput = document.getElementById('special-price-input');
+      priceInput.value = toDisplayNumber(initialPricePkr);
+      priceInput.dataset.ingCostPkr = ingCostPkr;
+      priceInput.dataset.minFloorPkr = minFloorPkr;
+
+      validateMarginGuard();
+    }
+
+    function validateMarginGuard() {
+      const priceInput = document.getElementById('special-price-input');
+      const warnEl = document.getElementById('margin-guard-warning');
+      const marginBadge = document.getElementById('margin-badge');
+
+      const ingCostPkr = parseFloat(priceInput.dataset.ingCostPkr || 220);
+      const minFloorPkr = parseFloat(priceInput.dataset.minFloorPkr || 320);
+      const minFloorDisplay = toDisplayNumber(minFloorPkr);
+
+      let enteredDisplay = parseFloat(priceInput.value);
+      let enteredPkr = fromDisplayNumber(enteredDisplay);
+
+      if (isNaN(enteredPkr) || enteredPkr < minFloorPkr) {
+        warnEl.classList.remove('hidden');
+        priceInput.classList.remove('border-garden');
+        priceInput.classList.add('border-berry');
+        enteredPkr = minFloorPkr;
+        setTimeout(() => {
+          if (fromDisplayNumber(parseFloat(priceInput.value)) < minFloorPkr) {
+            priceInput.value = minFloorDisplay;
+            validateMarginGuard();
+          }
+        }, 850);
+      } else {
+        warnEl.classList.add('hidden');
+        priceInput.classList.remove('border-berry');
+        priceInput.classList.add('border-garden');
+      }
+
+      const netProfitPkr = enteredPkr - ingCostPkr;
+      const marginPct = Math.round((netProfitPkr / enteredPkr) * 100);
+      document.getElementById('calc-net-profit').textContent = formatMoney(netProfitPkr);
+      marginBadge.textContent = `${marginPct}% Margin Safe`;
+
+      updatePromoPreview();
+    }
+
+    function updatePromoPreview() {
+      const title = document.getElementById('recipe-title').textContent;
+      const desc = document.getElementById('recipe-desc').textContent;
+      const pricePkr = fromDisplayNumber(parseFloat(document.getElementById('special-price-input').value || 600));
+      const portions = document.getElementById('special-portions-input').value || 10;
+
+      const caption = `🌿 TODAY'S ZERO-WASTE DAILY SPECIAL!\n\n✨ ${title}\n${desc}\n\n💰 Special Price: ${formatMoney(pricePkr)} (Only ${portions} portions made fresh!)\n⏳ Reserve yours BEFORE we cook so nothing goes to waste:\n👉 https://freshfoodloop.app/reserve/saras-bakery\n\n#FreshFoodLoop #UsingItBeforeYouLoseIt #ZeroWasteKitchen`;
+      document.getElementById('social-caption-box').value = caption;
+    }
+
+    function publishDailySpecial() {
+      const selId = document.getElementById('special-ingredient-select').value;
+      const item = appState.inventory.find(i => i.id === selId) || appState.inventory[0];
+      const priceInput = document.getElementById('special-price-input');
+      const pricePkr = fromDisplayNumber(parseFloat(priceInput.value));
+      const totalPortions = parseInt(document.getElementById('special-portions-input').value, 10);
+
+      appState.activeSpecial = {
+        ingredientId: item.id,
+        title: document.getElementById('recipe-title').textContent,
+        desc: document.getElementById('recipe-desc').textContent,
+        ingCostPerPortion: parseFloat(priceInput.dataset.ingCostPkr),
+        price: pricePkr,
+        totalPortions,
+        reservedPortions: 1,
+        emoji: item.emoji
+      };
+
+      appState.reservations = [{ name: 'Walk-in Pre-Order #1', qty: 1, time: 'Just now' }];
+      saveState();
+      switchTab('reservations');
+      showToast('🚀 Daily Special Published! Pre-Cooking Reservation portal is live.');
+    }
+
+    function shareToWhatsApp() {
+      const text = encodeURIComponent(document.getElementById('social-caption-box').value);
+      window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
+      showToast('💬 Opening WhatsApp with your Daily Special post!');
+    }
+
+    function copySocialCaption(platform) {
+      const box = document.getElementById('social-caption-box');
+      box.select();
+      document.execCommand('copy');
+      showToast(`📋 Copied ${platform} caption & reservation link to clipboard!`);
+    }
+
+    function renderReservationsPortal() {
+      const sp = appState.activeSpecial;
+      const remaining = Math.max(0, sp.totalPortions - sp.reservedPortions);
+      const pct = Math.min(100, Math.round((sp.reservedPortions / sp.totalPortions) * 100));
+
+      document.getElementById('preorder-title').textContent = `${sp.emoji} ${sp.title}`;
+      document.getElementById('preorder-subtitle').textContent = sp.desc;
+      document.getElementById('preorder-price').textContent = formatMoney(sp.price);
+      document.getElementById('preorder-count-text').textContent = `${sp.reservedPortions} / ${sp.totalPortions} portions reserved`;
+      document.getElementById('preorder-progress-bar').style.width = `${pct}%`;
+
+      const pill = document.getElementById('live-status-pill');
+      const btn = document.getElementById('btn-reserve-now');
+      if (remaining === 0) {
+        pill.textContent = '✅ SOLD OUT BEFORE COOKING!';
+        pill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-garden/15 text-garden-dark';
+        btn.disabled = true;
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+      } else {
+        pill.textContent = `🔥 ${remaining} Portion${remaining > 1 ? 's' : ''} Left!`;
+        pill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-citrus/15 text-citrus';
+        btn.disabled = false;
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+
+      document.getElementById('reservations-list').innerHTML = appState.reservations.map(r => `
+        <div class="py-2.5 flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-garden/15 text-garden-dark font-extrabold flex items-center justify-center text-[11px]">✓</span>
+            <span class="font-extrabold text-earth">${r.name}</span>
+            <span class="text-earth/65">reserved ${r.qty} portion(s)</span>
+          </div>
+          <span class="text-[11px] text-earth/50">${r.time}</span>
+        </div>
+      `).join('');
+
+      const gross = sp.reservedPortions * sp.price;
+      const fee = gross * 0.02;
+      const cost = sp.reservedPortions * sp.ingCostPerPortion;
+      const net = gross - fee - cost;
+
+      document.getElementById('ledger-gross').textContent = formatMoney(gross);
+      document.getElementById('ledger-fee').textContent = '-' + formatMoney(fee);
+      document.getElementById('ledger-cost').textContent = '-' + formatMoney(cost);
+      document.getElementById('ledger-net').textContent = formatMoney(net);
+    }
+
+    function handleCustomerReserve(e) {
+      e.preventDefault();
+      const sp = appState.activeSpecial;
+      const remaining = sp.totalPortions - sp.reservedPortions;
+      if (remaining <= 0) return;
+
+      const name = document.getElementById('cust-name').value.trim();
+      const qty = Math.min(remaining, parseInt(document.getElementById('cust-qty').value, 10));
+
+      sp.reservedPortions += qty;
+      appState.reservations.unshift({ name, qty, time: 'Just now' });
+      appState.stats.moneySaved += qty * sp.ingCostPerPortion;
+      appState.stats.kgSaved += qty * 0.35;
+
+      saveState();
+      renderReservationsPortal();
+      e.target.reset();
+      showToast(`🍽️ ${name} reserved ${qty} portion(s) before cooking!`);
+    }
+
+    function updateStatsUI() {
+      const sp = appState.activeSpecial;
+      const gross = sp.reservedPortions * sp.price;
+      const ownerNet = gross * 0.98;
+
+      document.getElementById('stat-money-saved').textContent = formatMoney(appState.stats.moneySaved);
+      document.getElementById('stat-kg-saved').textContent = `${appState.stats.kgSaved.toFixed(1)} kg`;
+      document.getElementById('stat-reservations').textContent = `${sp.reservedPortions} / ${sp.totalPortions}`;
+      document.getElementById('desk-badge-orders').textContent = `${sp.reservedPortions}/${sp.totalPortions}`;
+      document.getElementById('mob-badge-orders').textContent = `${sp.reservedPortions}/${sp.totalPortions}`;
+      document.getElementById('stat-owner-profit').textContent = formatMoney(ownerNet);
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem('freshfoodloop_pwa_v2');
+      appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      saveState();
+      renderInventory();
+      populateSpecialDropdown();
+      renderReservationsPortal();
+      showToast('↻ Demo kitchen inventory & reservations reset!');
+    }
+
+    function download512LogoPng() {
+      const svgEl = document.getElementById('freshfoodloop-brand-svg');
+      const serializer = new XMLSerializer();
+      const svgStr = serializer.serializeToString(svgEl);
+      const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      img.onload = function () {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FAF7F0';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.drawImage(img, 0, 0, 512, 512);
+        URL.revokeObjectURL(url);
+
+        const pngUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = 'icon-512.png';
+        link.href = pngUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('📥 Downloaded crisp 512×512 PNG (icon-512.png) for Google Play Store!');
+      };
+      img.src = url;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      const deskSel = document.getElementById('currency-select-desk');
+      const mobSel = document.getElementById('currency-select-mob');
+      if (deskSel) deskSel.value = appState.currency;
+      if (mobSel) mobSel.value = appState.currency;
+      document.querySelectorAll('.currency-code').forEach(el => el.textContent = appState.currency);
+      renderInventory();
+      updateStatsUI();
+      populateSpecialDropdown();
+      renderReservationsPortal();
+
+      // Register Hosted Service Worker for PWABuilder & Google Play Store Readiness
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    });
+  </script>
+</body>
+</html>
