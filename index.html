@@ -862,6 +862,20 @@
     let activeMediaStream = null;
     let lastRedLineSignature = '';
 
+    function speakRedLineAlert(text) {
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'en-US';
+        utterance.rate = 0.95;
+        utterance.pitch = 1.05;
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        // Ignore speech synthesis errors on restricted devices
+      }
+    }
+
     function saveState() {
       localStorage.setItem('freshfoodloop_pwa_v2', JSON.stringify(appState));
       updateStatsUI();
@@ -945,6 +959,7 @@
 
       const summary = redItems.map(i => i.name).join(', ');
       showToast(`🚨 Red-Line Expiry Alert: ${summary} expiring soon!`, 'error');
+      speakRedLineAlert(`Red line expiry alert! ${summary} expiring soon. Use them before food waste.`);
 
       if ('Notification' in window) {
         if (Notification.permission === 'granted') {
