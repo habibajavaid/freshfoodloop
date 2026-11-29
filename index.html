@@ -11,8 +11,8 @@
   <title>FreshFoodLoop | Using it before you lose it.</title>
 
   <!-- Standard Hosted PWA Web Manifest & App Icons -->
-  <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" href="icon-512.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icon-512.png" />
 
   <!-- Inline SVG Data-URI App Icon Matching Official FreshFoodLoop Circular Emblem -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Ccircle cx='100' cy='100' r='96' fill='%23FAF7F0' stroke='%235C4128' stroke-width='5'/%3E%3Cpath d='M 44 103 A 56 56 0 0 1 156 103 Z' fill='%23DFC197'/%3E%3Cpath d='M 50 103 A 34 34 0 0 1 118 103 Z' fill='%23C68E2B'/%3E%3Cpath d='M 44 109 L 86 109 C 86 135 110 155 136 151 A 56 56 0 0 1 44 109 Z' fill='%2333622B'/%3E%3Cpath d='M 92 109 L 122 109 C 122 124 134 134 150 132 A 56 56 0 0 1 138 147 C 112 150 92 132 92 109 Z' fill='%235B8C42'/%3E%3Cpath d='M 128 109 L 156 109 A 56 56 0 0 1 151 127 C 138 128 128 120 128 109 Z' fill='%2379A656'/%3E%3C/svg%3E" />
@@ -140,7 +140,7 @@
 
       <button onclick="switchTab('specials')" data-tab="specials" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
         <span class="flex items-center gap-2.5"><i data-lucide="chef-hat" class="w-4 h-4"></i> Daily Specials</span>
-        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-citrus/15 text-citrus">Guard</span>
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-citrus/15 text-citrus">EN/اردو</span>
       </button>
 
       <button onclick="switchTab('reservations')" data-tab="reservations" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
@@ -248,6 +248,22 @@
       <!-- TAB 1: SMART EXPIRY RADAR & FIFO KITCHEN INVENTORY                  -->
       <!-- =================================================================== -->
       <section id="view-radar" class="space-y-4">
+        <!-- Feature 1 UI: Red-Line Expiry Alert Notification Bar -->
+        <div id="redline-alert-bar" class="hidden bg-berry/12 border-2 border-berry rounded-2xl p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div class="flex items-start sm:items-center gap-3">
+            <span class="w-8 h-8 rounded-xl bg-berry text-white flex items-center justify-center font-extrabold shrink-0">
+              🚨
+            </span>
+            <div class="text-xs sm:text-sm">
+              <span class="font-extrabold text-berry">Red-Line Expiry Alert:</span>
+              <span id="redline-alert-items" class="text-earth font-semibold">Some ingredients are on the red line (1 day left)!</span>
+            </div>
+          </div>
+          <button onclick="triggerRedLineAlert(true)" class="px-3.5 py-2 rounded-xl bg-berry hover:bg-berry/90 text-white text-xs font-extrabold transition whitespace-nowrap">
+            🔔 Notify Me Now
+          </button>
+        </div>
+
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-earth/10 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
@@ -453,7 +469,7 @@
           <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-citrus/15 text-citrus">AI Chef + Margin Guard™</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-citrus/15 text-citrus">AI Chef + Simple English &amp; اردو Recipe</span>
                 <h2 class="text-lg sm:text-xl font-extrabold text-earth mt-1">Daily Special (Never Below Cost)</h2>
               </div>
               <select id="special-ingredient-select" onchange="loadRecipeForIngredient(this.value)" class="px-3 py-2.5 rounded-xl bg-canvas border border-earth/15 text-xs font-extrabold text-earth"></select>
@@ -470,6 +486,14 @@
                 <span id="recipe-emoji" class="text-3xl bg-white p-2.5 rounded-2xl shadow-sm shrink-0">🍓</span>
               </div>
 
+              <!-- Urdu Recipe Inside Recipe Card -->
+              <div dir="rtl" class="bg-white rounded-xl p-3 border border-earth/10 space-y-1 text-right">
+                <p class="text-[11px] font-extrabold text-citrus">آسان اردو ترکیب</p>
+                <p id="recipe-simple-ur" class="text-sm font-semibold text-earth leading-loose">
+                  تازہ اجزاء دھوئیں، درمیانی آنچ پر 10 منٹ پکائیں، اور پہلے سے بک آرڈرز کے لیے حصے تیار کریں۔
+                </p>
+              </div>
+
               <!-- Dynamic Cost & Floor Readout -->
               <div class="grid grid-cols-3 gap-2 pt-2 border-t border-earth/10 text-center">
                 <div class="bg-white p-2.5 rounded-xl">
@@ -484,6 +508,21 @@
                   <p class="text-[10px] sm:text-[11px] text-earth/60">Net Profit/Portion</p>
                   <p id="calc-net-profit" class="text-xs sm:text-sm font-extrabold text-garden-dark">Rs 380</p>
                 </div>
+              </div>
+            </div>
+
+            <!-- Feature 2 UI: Simple English + Urdu Recipe Box -->
+            <div class="bg-canvas rounded-2xl p-4 border border-earth/15 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-earth">📖 Easy Kitchen Recipe (Simple English + اردو)</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-garden/15 text-garden-dark">Easy to Read</span>
+              </div>
+
+              <div class="bg-white rounded-xl p-3 border border-earth/10 space-y-1">
+                <p class="text-[11px] font-extrabold text-garden-dark uppercase">Simple English</p>
+                <p id="recipe-simple-en" class="text-xs text-earth leading-relaxed">
+                  Wash fresh ingredients, cook on medium heat for 10 minutes, and pack portions for pre-orders.
+                </p>
               </div>
             </div>
 
@@ -821,6 +860,7 @@
     let currentFilter = 'all';
     let parsedScanQueue = [];
     let activeMediaStream = null;
+    let lastRedLineSignature = '';
 
     function saveState() {
       localStorage.setItem('freshfoodloop_pwa_v2', JSON.stringify(appState));
@@ -870,6 +910,95 @@
       toast.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100">✕</button>`;
       container.appendChild(toast);
       setTimeout(() => { if (toast.parentElement) toast.remove(); }, 4200);
+    }
+
+    // Feature 1: Alert when ingredients hit the red line (<= 1 day left)
+    function checkRedLineNotifications() {
+      const redItems = appState.inventory.filter(item => item.daysLeft <= 1);
+      const alertBar = document.getElementById('redline-alert-bar');
+      const alertText = document.getElementById('redline-alert-items');
+      if (!alertBar || !alertText) return;
+
+      if (redItems.length === 0) {
+        alertBar.classList.add('hidden');
+        lastRedLineSignature = '';
+        return;
+      }
+
+      const names = redItems.map(i => `${i.name} (${i.daysLeft}d)`).join(', ');
+      alertText.textContent = `Red line reached for: ${names}. Cook or prep a daily special today!`;
+      alertBar.classList.remove('hidden');
+
+      const sig = redItems.map(i => `${i.id}:${i.daysLeft}`).join('|');
+      if (sig !== lastRedLineSignature) {
+        lastRedLineSignature = sig;
+        triggerRedLineAlert(false);
+      }
+    }
+
+    async function triggerRedLineAlert(forcePopup = true) {
+      const redItems = appState.inventory.filter(item => item.daysLeft <= 1);
+      if (redItems.length === 0) {
+        showToast('✅ No items on red-line expiry right now.');
+        return;
+      }
+
+      const summary = redItems.map(i => i.name).join(', ');
+      showToast(`🚨 Red-Line Expiry Alert: ${summary} expiring soon!`, 'error');
+
+      if ('Notification' in window) {
+        if (Notification.permission === 'granted') {
+          new Notification('FreshFoodLoop — Red-Line Expiry Alert!', {
+            body: `Use soon before waste: ${summary}`,
+          });
+        } else if (forcePopup && Notification.permission !== 'denied') {
+          const perm = await Notification.requestPermission();
+          if (perm === 'granted') {
+            new Notification('FreshFoodLoop — Red-Line Expiry Alert!', {
+              body: `Use soon before waste: ${summary}`,
+            });
+          }
+        }
+      }
+    }
+
+    // Feature 2: Simple English + Urdu recipe steps for easy reading
+    function getBilingualRecipe(item) {
+      const name = item.name;
+      const lower = name.toLowerCase();
+
+      if (lower.includes('strawberr')) {
+        return {
+          en: `Wash ${name} gently, slice them, spoon over fresh cream or brioche toast, and pack portions for today's special.`,
+          ur: `${name} کو ہلکے ہاتھ سے دھو کر کاٹ لیں، تازہ کریم یا بریوش پر رکھیں، اور آج کے اسپیشل کے حصے تیار کریں۔`
+        };
+      }
+      if (lower.includes('chicken')) {
+        return {
+          en: `Cut ${name} into bite pieces, cook with salt, pepper, and spices for 12 minutes until tender, and serve hot.`,
+          ur: `${name} کے چھوٹے ٹکڑے کریں، نمک، کالی مرچ اور مصالحوں کے ساتھ 12 منٹ پکائیں، اور گرم پیش کریں۔`
+        };
+      }
+      if (lower.includes('tomato')) {
+        return {
+          en: `Chop ripe ${name}, simmer with garlic and herbs for a rich sauce or toast topping, and use before spoilage.`,
+          ur: `پکے ہوئے ${name} باریک کاٹیں، لہسن اور ہربز کے ساتھ ہلکی آنچ پر پکائیں، اور خراب ہونے سے پہلے استعمال کریں۔`
+        };
+      }
+
+      return {
+        en: `Rinse ${name}, prepare a simple fresh batch using FIFO priority, and keep portions ready for pre-orders.`,
+        ur: `${name} کو صاف کریں، پہلے آنے والے اصول کے مطابق تازہ ڈش بنائیں، اور آرڈرز کے لیے حصے تیار رکھیں۔`
+      };
+    }
+
+    function updateBilingualRecipe(item) {
+      if (!item) return;
+      const enEl = document.getElementById('recipe-simple-en');
+      const urEl = document.getElementById('recipe-simple-ur');
+      const bilingual = getBilingualRecipe(item);
+      if (enEl) enEl.textContent = bilingual.en;
+      if (urEl) urEl.textContent = bilingual.ur;
     }
 
     function switchTab(tabName) {
@@ -937,6 +1066,7 @@
       const urgentCount = appState.inventory.filter(i => i.daysLeft <= 1).length;
       document.getElementById('desk-badge-urgent').textContent = urgentCount;
       document.getElementById('mob-badge-urgent').textContent = urgentCount;
+      checkRedLineNotifications();
 
       if (filtered.length === 0) {
         grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-earth/10 text-xs text-earth/65">No ingredients match this filter. Try scanning a receipt in the Scan tab!</div>`;
@@ -1369,6 +1499,7 @@
       document.getElementById('recipe-title').textContent = item.recipe.title;
       document.getElementById('recipe-desc').textContent = item.recipe.desc;
       document.getElementById('recipe-emoji').textContent = item.emoji;
+      updateBilingualRecipe(item);
 
       const ingCostPkr = item.recipe.ingCostPerPortion;
       const minFloorPkr = Math.ceil(ingCostPkr * 1.45);
@@ -1603,7 +1734,7 @@
 
       // Register Hosted Service Worker for PWABuilder & Google Play Store Readiness
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
       }
     });
   </script>
