@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.freshfoodloop_j4ts.twa",
+        "sha256_cert_fingerprints": ["B2:EE:4E:67:25:B3:62:CB:D6:A9:8A:12:23:A8:9E:BA:18:A0:6E:29:ED:7F:6C:A1:76:8C:7E:DC:DB:7C:31:F6"]
+      }
+    }]
