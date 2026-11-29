@@ -1,38 +1,25 @@
 {
-  "background_color": "#ffffff",
-  "description": "FreshFoodLoop — Smart AI Invoice Scanner, Expiry Tracker &amp; Margin-Protected Daily Specials for Small Kitchens.",
-  "dir": "ltr",
-  "display": "standalone",
-  "name": "FreshFoodLoop",
-  "orientation": "any",
-  "scope": "/",
-  "short_name": "FreshFoodLoop",
-  "start_url": "/",
-  "theme_color": "#4CAF50",
-  "icons": [
-    {
-      "src": "data:image/svg+xml,&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'&gt;&lt;circle cx='100' cy='100' r='96' fill='%23FAF7F0' stroke='%235C4128' stroke-width='5'/&gt;&lt;path d='M 44 103 A 56 56 0 0 1 156 103 Z' fill='%23DFC197'/&gt;&lt;path d='M 50 103 A 34 34 0 0 1 118 103 Z' fill='%23C68E2B'/&gt;&lt;path d='M 44 109 L 86 109 C 86 135 110 155 136 151 A 56 56 0 0 1 44 109 Z' fill='%2333622B'/&gt;&lt;path d='M 92 109 L 122 109 C 122 124 134 134 150 132 A 56 56 0 0 1 138 147 C 112 150 92 132 92 109 Z' fill='%235B8C42'/&gt;&lt;path d='M 128 109 L 156 109 A 56 56 0 0 1 151 127 C 138 128 128 120 128 109 Z' fill='%2379A656'/&gt;&lt;/svg&gt;",
-      "type": "image/svg+xml",
-      "isSquare": false,
-      "isPng": false,
-      "isWebp": false,
-      "isJpg": false,
-      "width": 0,
-      "is512x512": false,
-      "is256x256": false,
-      "is192x192": false
-    },
-    {
-      "src": "https://spontaneous-pie-b67213.netlify.app/favicon.ico",
-      "type": "image/x-icon",
-      "isSquare": false,
-      "isPng": false,
-      "isWebp": false,
-      "isJpg": false,
-      "width": 0,
-      "is512x512": false,
-      "is256x256": false,
-      "is192x192": false
-    }
-  ]
+"id": "/",
+"name": "FreshFoodLoop",
+"short_name": "FreshFoodLoop",
+"description": "Smart AI Invoice Scanner, Expiry Tracker & Margin-Protected Daily Specials for Small Kitchens.",
+"start_url": "/",
+"scope": "/",
+"display": "standalone",
+"background_color": "#FAF7F0",
+"theme_color": "#4CAF50",
+"icons": [
+{
+"src": "/icon-192.png",
+"sizes": "192x192",
+"type": "image/png",
+"purpose": "any"
+},
+{
+"src": "/icon-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "any maskable"
+}
+]
 }
