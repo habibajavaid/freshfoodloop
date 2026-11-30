@@ -151,6 +151,9 @@
       <button onclick="switchTab('analytics')" data-tab="analytics" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
         <span class="flex items-center gap-2.5"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> Impact & Profit</span>
       </button>
+      <button onclick="switchTab('settings')" data-tab="settings" class="side-nav-btn w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-semibold text-earth/75 hover:bg-canvas transition">
+        <span class="flex items-center gap-2.5"><i data-lucide="settings" class="w-4 h-4"></i> Places & Alerts</span>
+      </button>
     </nav>
 
     <!-- Sidebar Currency & Shop Profile -->
@@ -280,12 +283,14 @@
               <input type="text" id="inventory-search" oninput="renderInventory()" placeholder="Search stock or lot..." class="w-full sm:w-48 pl-8 pr-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-medium focus:outline-none focus:border-garden" />
             </div>
 
+            <select id="location-filter" onchange="renderInventory()" class="px-2.5 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold"></select>
+
             <!-- Filter Pills -->
             <div class="flex items-center gap-1 bg-canvas p-1 rounded-xl border border-earth/10 overflow-x-auto">
               <button onclick="setFilter('all')" id="filter-all" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold bg-earth text-white whitespace-nowrap">All</button>
-              <button onclick="setFilter('critical')" id="filter-critical" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-berry hover:bg-berry/10 whitespace-nowrap">Critical (&lt;24h)</button>
-              <button onclick="setFilter('warning')" id="filter-warning" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-citrus hover:bg-citrus/10 whitespace-nowrap">2-Day Radar</button>
-              <button onclick="setFilter('safe')" id="filter-safe" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-garden-dark hover:bg-garden/10 whitespace-nowrap">Safe (3+ Days)</button>
+              <button onclick="setFilter('critical')" id="filter-critical" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-berry hover:bg-berry/10 whitespace-nowrap">Expired (Red)</button>
+              <button onclick="setFilter('warning')" id="filter-warning" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-citrus hover:bg-citrus/10 whitespace-nowrap">Expiring ≤7d</button>
+              <button onclick="setFilter('safe')" id="filter-safe" class="filter-pill px-2.5 py-1.5 rounded-lg text-xs font-bold text-garden-dark hover:bg-garden/10 whitespace-nowrap">Fresh &gt;7d</button>
             </div>
           </div>
         </div>
@@ -299,6 +304,32 @@
       <!-- =================================================================== -->
       <section id="view-scanner" class="hidden space-y-5">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+          <div class="lg:col-span-12 bg-white rounded-2xl p-4 sm:p-5 border-2 border-garden/40 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-lg font-extrabold text-earth">⚡ Dual-Mode Scanner</h2>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-garden/15 text-garden-dark">Barcode/QR + Date OCR</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="bg-canvas rounded-2xl p-3 space-y-2">
+                <p class="text-xs font-extrabold text-earth">1️⃣ Barcode / QR → name, brand, photo</p>
+                <div class="flex gap-1.5">
+                  <input id="barcode-input" inputmode="numeric" placeholder="Barcode number" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-earth/15 text-xs font-bold focus:outline-none focus:border-garden" />
+                  <button onclick="lookupBarcode()" class="px-3 rounded-xl bg-earth text-white text-xs font-bold">Find</button>
+                  <button onclick="startBarcodeCam()" class="px-3 rounded-xl bg-garden text-white text-xs font-bold">📷 Scan</button>
+                </div>
+                <video id="barcode-video" class="hidden w-full rounded-xl bg-black aspect-video object-cover" playsinline muted></video>
+                <div id="barcode-result" class="text-xs"></div>
+              </div>
+              <div class="bg-canvas rounded-2xl p-3 space-y-2">
+                <p class="text-xs font-extrabold text-earth">2️⃣ Expiry date OCR (EXP / Best By)</p>
+                <label class="block px-3 py-2.5 rounded-xl bg-garden hover:bg-garden-dark text-white text-xs font-extrabold text-center cursor-pointer">📸 Point camera at date
+                  <input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanDateFromFile(event)" /></label>
+                <p class="text-[11px] text-earth/60">Reads 12/08/2027, 12.08.27, 2027-08-12, AUG 2027, 15 AUG 2027…</p>
+                <div id="date-ocr-result" class="text-xs"></div>
+              </div>
+            </div>
+          </div>
 
           <!-- Left Column: Live Camera, Photo Upload & OCR Engine -->
           <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-6 border border-earth/10 shadow-sm space-y-4">
@@ -451,6 +482,14 @@
                   <input type="number" min="1" max="30" id="manual-days" required value="1" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
                 </div>
               </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-xs font-bold text-earth mb-1">Storage Location</label>
+                  <select id="manual-location" class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-earth/15 text-xs font-bold"></select></div>
+                <div><label class="block text-xs font-bold text-earth mb-1">Exact Expiry Date <span class="font-normal text-earth/50">(overrides days)</span></label>
+                  <input type="date" id="manual-date" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" /></div>
+              </div>
+              <input type="hidden" id="manual-brand"><input type="hidden" id="manual-image"><input type="hidden" id="manual-barcode">
 
               <button type="submit" class="w-full py-3 rounded-xl bg-earth hover:bg-earth/90 text-white text-xs sm:text-sm font-extrabold shadow-sm transition">
                 + Add Ingredient to Expiry Radar
@@ -721,6 +760,8 @@
         </div>
       </section>
 
+      <section id="view-settings" class="hidden space-y-5"><div id="settings-root" class="space-y-5"></div></section>
+
     </div>
   </main>
 
@@ -753,6 +794,11 @@
     <button onclick="switchTab('analytics')" data-tab="analytics" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-earth/65 font-semibold">
       <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
       <span class="text-[10px] mt-0.5">Profit</span>
+    </button>
+
+    <button onclick="switchTab('settings')" data-tab="settings" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-earth/65 font-semibold transition">
+      <i data-lucide="settings" class="w-5 h-5"></i>
+      <span class="text-[10px] mt-0.5">Alerts</span>
     </button>
   </nav>
 
@@ -945,8 +991,7 @@
 
       const sig = redItems.map(i => `${i.id}:${i.daysLeft}`).join('|');
       if (sig !== lastRedLineSignature) {
-        lastRedLineSignature = sig;
-        triggerRedLineAlert(false);
+        lastRedLineSignature = sig;   // auto-alerts now handled by runNotificationEngine (respects quiet hours)
       }
     }
 
@@ -1017,7 +1062,8 @@
     }
 
     function switchTab(tabName) {
-      ['radar', 'scanner', 'specials', 'reservations', 'analytics'].forEach(t => {
+      if (typeof stopBarcodeCam === 'function') stopBarcodeCam();
+      ['radar', 'scanner', 'specials', 'reservations', 'analytics', 'settings'].forEach(t => {
         document.getElementById(`view-${t}`).classList.add('hidden');
       });
       document.getElementById(`view-${tabName}`).classList.remove('hidden');
@@ -1052,6 +1098,8 @@
         renderReservationsPortal();
       } else if (tabName === 'analytics') {
         updateStatsUI();
+      } else if (tabName === 'settings') {
+        renderSettings();
       }
     }
 
@@ -1698,6 +1746,7 @@
     function resetDemoData() {
       localStorage.removeItem('freshfoodloop_pwa_v2');
       appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      ensureState();
       saveState();
       renderInventory();
       populateSpecialDropdown();
@@ -1753,5 +1802,323 @@
       }
     });
   </script>
+<script>
+/* ===== FEATURE PACK v3: Dual Scanner • Smart Status • Locations • Smart Delete • Notifications ===== */
+const TODAY = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+const isoDate = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const calcDays = s => Math.round((new Date(s + 'T00:00:00') - TODAY()) / 864e5);
+const $id = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function addDays(n) { const d = TODAY(); d.setDate(d.getDate() + n); return isoDate(d); }
+function guessLocation(i) { return /cooler|dairy|fridge/i.test(i.lot || '') ? 'Fridge' : 'Pantry'; }
+
+function ensureState() {
+  const s = appState;
+  s.locations = s.locations || [{name:'Fridge',icon:'🧊'},{name:'Freezer',icon:'❄️'},{name:'Pantry',icon:'🫙'},{name:'Medicine Box',icon:'💊'},{name:'Store Room',icon:'📦'}];
+  s.trash = s.trash || []; s.log = s.log || []; s.notified = s.notified || {}; s.barcodes = s.barcodes || {};
+  s.notif = s.notif || { leads:[7,3,1,0], mode:'digest', digestTime:'08:00', quiet:{on:true,start:'21:00',end:'08:00'}, muted:[], retention:14, lastDigest:'' };
+  s.stats.wasteValue = s.stats.wasteValue || 0;
+  s.inventory.forEach(i => {
+    if (!i.expiryDate) i.expiryDate = addDays(i.daysLeft ?? 1);
+    if (!i.location) i.location = guessLocation(i);
+    i.daysLeft = calcDays(i.expiryDate);      // always live from today's date
+  });
+  const cutoff = Date.now() - s.notif.retention * 864e5;
+  s.trash = s.trash.filter(t => t.deletedAt > cutoff);   // auto permanent delete
+}
+ensureState();
+
+/* ---------- Smart Status Engine ---------- */
+function statusOf(d) { return d < 0 ? 'expired' : d <= 7 ? 'soon' : 'fresh'; }
+function statusLook(d) {
+  const st = statusOf(d);
+  if (st === 'expired') return { st, badge:'bg-berry text-white', border:'border-berry/45', bar:'bg-berry', w:'100%', label:`Expired ${-d}d ago` };
+  if (st === 'soon')    return { st, badge:'bg-citrus text-white', border:'border-citrus/45', bar:'bg-citrus', w:Math.max(15,(8-d)/8*100)+'%', label: d === 0 ? 'Expires today' : `${d} day${d>1?'s':''} left • Soon` };
+  return { st, badge:'bg-garden/15 text-garden-dark', border:'border-earth/10', bar:'bg-garden', w:'85%', label:`${d} days • Fresh` };
+}
+
+/* ---------- Radar render (replaces old) ---------- */
+function fillLocationSelects() {
+  const opts = appState.locations.map(l => `<option value="${esc(l.name)}">${l.icon} ${esc(l.name)}</option>`).join('');
+  const m = $id('manual-location'); if (m) { const v = m.value; m.innerHTML = opts; if (v) m.value = v; }
+  const f = $id('location-filter'); if (f) { const v = f.value; f.innerHTML = `<option value="">All places</option>` + opts; f.value = v; }
+}
+function renderInventory() {
+  ensureState(); fillLocationSelects();
+  const grid = $id('inventory-grid');
+  const q = $id('inventory-search').value.toLowerCase();
+  const loc = $id('location-filter').value;
+  const list = [...appState.inventory].sort((a,b) => a.daysLeft - b.daysLeft).filter(i => {
+    if (q && !(i.name + i.lot + (i.brand||'')).toLowerCase().includes(q)) return false;
+    if (loc && i.location !== loc) return false;
+    const st = statusOf(i.daysLeft);
+    return currentFilter === 'all' || (currentFilter === 'critical' && st === 'expired') || (currentFilter === 'warning' && st === 'soon') || (currentFilter === 'safe' && st === 'fresh');
+  });
+  const urgent = appState.inventory.filter(i => i.daysLeft <= 1).length;
+  $id('desk-badge-urgent').textContent = urgent; $id('mob-badge-urgent').textContent = urgent;
+  checkRedLineNotifications();
+  if (!list.length) { grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-earth/10 text-xs text-earth/65">No items here. Scan a barcode, date or receipt in the Scan tab!</div>`; return; }
+  grid.innerHTML = list.map(item => {
+    const s = statusLook(item.daysLeft);
+    const ic = appState.locations.find(l => l.name === item.location)?.icon || '📍';
+    const diff = item.costPerUnit - item.prevCost;
+    const price = diff > 0 ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-citrus/15 text-citrus">↑ +${formatMoney(diff)} hike</span>` : `<span class="text-[10px] font-medium text-earth/50">Cost stable</span>`;
+    const pic = item.image ? `<img src="${esc(item.image)}" class="w-10 h-10 rounded-xl object-cover shrink-0" alt="">` : `<span class="w-10 h-10 rounded-xl bg-canvas flex items-center justify-center text-xl shrink-0">${item.emoji || '🥬'}</span>`;
+    return `
+    <div data-id="${item.id}" class="swipe-card bg-white rounded-2xl p-4 border-2 ${s.border} shadow-sm flex flex-col justify-between space-y-3 transition-shadow hover:shadow-md touch-pan-y">
+      <div class="space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2.5">${pic}
+            <div><h3 class="text-sm font-extrabold text-earth leading-snug">${esc(item.name)} <span class="font-semibold text-earth/70">(${item.qty} ${item.unit})</span></h3>
+            <p class="text-[11px] text-earth/60">${ic} ${esc(item.location)}${item.brand ? ' • ' + esc(item.brand) : ''} • Exp ${item.expiryDate}</p></div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold whitespace-nowrap ${s.badge}">${s.label}</span>
+        </div>
+        <div class="w-full h-1.5 bg-earth/10 rounded-full overflow-hidden"><div class="h-full ${s.bar} rounded-full" style="width:${s.w}"></div></div>
+        <div class="flex items-center justify-between text-xs pt-0.5"><span class="text-earth/80">Unit Cost: <strong class="text-earth">${formatMoney(item.costPerUnit)}/${item.unit}</strong></span>${price}</div>
+      </div>
+      <div class="pt-2.5 border-t border-earth/10 space-y-1.5">
+        <div class="flex items-center gap-1.5">
+          <button onclick="openSpecialForIngredient('${item.id}')" class="flex-1 py-2 px-2 rounded-xl bg-garden hover:bg-garden-dark text-white text-xs font-extrabold">👨‍🍳 Prep Special</button>
+          <button onclick="removeItem('${item.id}','consumed')" title="Consumed" class="py-2 px-2.5 rounded-xl bg-garden/15 text-garden-dark text-xs font-bold">✓ Used</button>
+          <button onclick="removeItem('${item.id}','tossed')" title="Tossed" class="py-2 px-2.5 rounded-xl bg-berry/10 text-berry text-xs font-bold">🗑 Tossed</button>
+          <button onclick="removeItem('${item.id}','removed')" title="Delete (entry mistake)" class="py-2 px-2 rounded-xl bg-canvas text-earth/70 text-xs font-bold">✕</button>
+        </div>
+        <p class="md:hidden text-[10px] text-earth/45 text-center">← swipe: Tossed • swipe: Used →</p>
+      </div>
+    </div>`;
+  }).join('');
+  attachSwipe();
+}
+function attachSwipe() {
+  document.querySelectorAll('.swipe-card').forEach(el => {
+    let x0 = null, dx = 0;
+    el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; dx = 0; }, { passive:true });
+    el.addEventListener('touchmove', e => { if (x0 === null) return; dx = e.touches[0].clientX - x0; el.style.transform = `translateX(${dx}px)`; el.style.background = dx > 40 ? '#E8F5E9' : dx < -40 ? '#FDECEA' : ''; }, { passive:true });
+    el.addEventListener('touchend', () => { if (x0 === null) return; x0 = null; el.style.transform = ''; el.style.background = ''; if (dx > 90) removeItem(el.dataset.id, 'consumed'); else if (dx < -90) removeItem(el.dataset.id, 'tossed'); });
+  });
+}
+
+/* ---------- Smart Deletion + Recently Deleted ---------- */
+function removeItem(id, kind) {
+  ensureState();
+  const i = appState.inventory.findIndex(x => x.id === id); if (i < 0) return;
+  const it = appState.inventory.splice(i, 1)[0];
+  const val = it.qty * it.costPerUnit;
+  if (kind === 'consumed') { appState.stats.moneySaved += val; appState.stats.kgSaved += it.unit === 'kg' ? it.qty : it.qty * 0.5; }
+  if (kind === 'tossed') appState.stats.wasteValue += val;
+  appState.trash.unshift({ item: it, kind, val, deletedAt: Date.now() });
+  saveState(); renderInventory(); if (!$id('view-settings').classList.contains('hidden')) renderSettings();
+  const msg = { consumed:'✅ Marked as used', tossed:'🗑 Recorded as wasted', removed:'Removed' }[kind];
+  showToast(`${msg}: ${esc(it.name)} <button onclick="restoreItem('${it.id}')" class="underline font-extrabold ml-2">Undo</button>`, kind === 'tossed' ? 'warning' : 'success');
+}
+function markIngredientUsed(id) { removeItem(id, 'consumed'); }
+function restoreItem(id) {
+  const k = appState.trash.findIndex(t => t.item.id === id); if (k < 0) return;
+  const t = appState.trash.splice(k, 1)[0], it = t.item;
+  if (t.kind === 'consumed') { appState.stats.moneySaved -= t.val; appState.stats.kgSaved -= it.unit === 'kg' ? it.qty : it.qty * 0.5; }
+  if (t.kind === 'tossed') appState.stats.wasteValue -= t.val;
+  appState.inventory.unshift(it); saveState(); renderInventory(); renderSettings();
+  showToast(`↩️ Restored ${esc(it.name)}`);
+}
+function deleteForever(id) { appState.trash = appState.trash.filter(t => t.item.id !== id); saveState(); renderSettings(); }
+function emptyTrash() { appState.trash = []; saveState(); renderSettings(); }
+
+/* ---------- Dual-Mode Scanner: Barcode (Open Food Facts + local DB) ---------- */
+function fillProduct(p, code) {
+  $id('manual-name').value = p.name || ''; $id('manual-brand').value = p.brand || '';
+  $id('manual-image').value = p.image || ''; $id('manual-barcode').value = code || '';
+  $id('barcode-result').innerHTML = `<div class="flex items-center gap-2">${p.image ? `<img src="${esc(p.image)}" class="w-12 h-12 rounded-lg object-cover">` : ''}<div><b>${esc(p.name)}</b><br><span class="text-earth/65">${esc(p.brand || 'Unknown brand')}</span></div></div><p class="text-garden-dark font-bold mt-1">✓ Form filled — now scan the expiry date.</p>`;
+}
+async function lookupBarcode(raw) {
+  const code = String(raw || $id('barcode-input').value).replace(/\D/g, '');
+  const out = $id('barcode-result');
+  if (code.length < 8) { out.textContent = 'Enter a valid 8–14 digit barcode.'; return; }
+  ensureState();
+  if (appState.barcodes[code]) { fillProduct(appState.barcodes[code], code); return; }
+  out.textContent = 'Searching Open Food Facts…';
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,image_front_small_url`);
+    const j = await r.json();
+    if (j.status !== 1) { $id('manual-barcode').value = code; out.textContent = 'Product not in database — type the name; it will be saved for next scan.'; return; }
+    const p = { name: j.product.product_name || 'Unnamed product', brand: (j.product.brands || '').split(',')[0], image: j.product.image_front_small_url || '' };
+    fillProduct(p, code);
+  } catch (e) { $id('manual-barcode').value = code; out.textContent = 'Offline/network error — enter name manually.'; }
+}
+let bcStream = null, bcTimer = null;
+async function startBarcodeCam() {
+  if (!('BarcodeDetector' in window)) { showToast('Live barcode needs Chrome/Android. Type the number instead (or add ZXing for iOS).', 'warning'); return; }
+  try {
+    const det = new BarcodeDetector({ formats: ['ean_13','ean_8','upc_a','upc_e','code_128','qr_code'] });
+    bcStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+    const v = $id('barcode-video'); v.srcObject = bcStream; v.classList.remove('hidden'); await v.play();
+    bcTimer = setInterval(async () => {
+      try { const r = await det.detect(v); if (r.length) { const val = r[0].rawValue; stopBarcodeCam();
+        if (/^\d{8,14}$/.test(val)) { $id('barcode-input').value = val; lookupBarcode(val); } else { $id('manual-name').value = val.slice(0, 60); $id('barcode-result').textContent = 'QR text copied to name field.'; } } } catch (e) {}
+    }, 400);
+  } catch (e) { showToast('Camera blocked — type the barcode number.', 'warning'); }
+}
+function stopBarcodeCam() {
+  clearInterval(bcTimer); if (bcStream) bcStream.getTracks().forEach(t => t.stop()); bcStream = null;
+  const v = $id('barcode-video'); if (v) v.classList.add('hidden');
+}
+
+/* ---------- Dual-Mode Scanner: OCR date recognition ---------- */
+const MONTHS = { JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12 };
+const fy = y => { y = +y; return y < 100 ? 2000 + y : y; };
+function mkDate(y, m, d) { if (m < 1 || m > 12) return null; const last = new Date(y, m, 0).getDate(); if (d === 0) d = last; if (d < 1 || d > last) return null; return { y, m, d }; }
+function findDates(line) {
+  const L = line.toUpperCase().replace(/O(?=\d)|(?<=\d)O/g, '0'), out = []; let m;
+  const iso = /\b(20\d{2})[\/.\-](\d{1,2})[\/.\-](\d{1,2})\b/g;
+  while ((m = iso.exec(L))) { const r = mkDate(+m[1], +m[2], +m[3]); if (r) out.push(r); }
+  const num = /\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/g;       // DD.MM.YY or MM/DD/YYYY
+  while ((m = num.exec(L))) { let a = +m[1], b = +m[2], d = a, mo = b; if (a > 12) { d = a; mo = b; } else if (b > 12) { mo = a; d = b; }
+    const r = mkDate(fy(m[3]), mo, d); if (r) out.push(r); }          // ambiguous → DD/MM (editable in form)
+  const mon = /\b(?:(\d{1,2})\s*)?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s.,\-\/]*(?:(\d{1,2})[\s.,\-\/]+)?(\d{2,4})\b/g;
+  while ((m = mon.exec(L))) { const r = mkDate(fy(m[4]), MONTHS[m[2]], +(m[1] || m[3] || 0)); if (r) out.push(r); }
+  if (!out.length) { const my = /\b(\d{1,2})[\/.\-](20\d{2}|\d{2})\b/g; while ((m = my.exec(L))) { const r = mkDate(fy(m[2]), +m[1], 0); if (r) out.push(r); } }
+  return out;
+}
+function pickExpiry(text) {
+  const lines = text.split('\n'), found = [], yr = new Date().getFullYear();
+  lines.forEach((ln, i) => {
+    const ctx = ln + ' ' + (lines[i-1] || '');
+    const kw = /EXP|BEST|USE\s*BY|\bBBE?\b|BEFORE|VALID/i.test(ctx), mfg = /MFG|MFD|PROD|PKD|MANUF/i.test(ln) && !kw;
+    findDates(ln).forEach(d => { if (d.y >= yr - 1 && d.y <= yr + 10) found.push({ d, kw, mfg }); });
+  });
+  const key = x => x.d.y * 10000 + x.d.m * 100 + x.d.d;
+  const pool = found.filter(f => f.kw).length ? found.filter(f => f.kw) : found.filter(f => !f.mfg).length ? found.filter(f => !f.mfg) : found;
+  if (!pool.length) return null;
+  const b = pool.sort((a, c) => key(c) - key(a))[0].d;
+  return `${b.y}-${String(b.m).padStart(2,'0')}-${String(b.d).padStart(2,'0')}`;
+}
+function scanDateFromFile(ev) {
+  const f = ev.target.files && ev.target.files[0]; if (!f) return;
+  const out = $id('date-ocr-result'); out.textContent = '⏳ Reading date…';
+  const img = new Image();
+  img.onload = async () => {
+    const c = document.createElement('canvas'), s = Math.min(1, 1400 / img.width);
+    c.width = img.width * s; c.height = img.height * s;
+    const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.5)'; x.drawImage(img, 0, 0, c.width, c.height);
+    try {
+      const r = await Tesseract.recognize(c, 'eng'); const d = pickExpiry(r.data.text || '');
+      if (d) { $id('manual-date').value = d; out.innerHTML = `✅ Expiry detected: <b>${d}</b> (check it in the form)`; $id('manual-name').scrollIntoView({ behavior:'smooth', block:'center' }); }
+      else out.textContent = '⚠️ No date found — retake closer/brighter or pick date manually.';
+    } catch (e) { out.textContent = '⚠️ OCR failed — choose date manually.'; }
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(f); ev.target.value = '';
+}
+
+/* ---------- Manual add (now with location, real expiry date, barcode data) ---------- */
+function handleManualAdd(e) {
+  e.preventDefault(); ensureState();
+  const name = $id('manual-name').value.trim(), qty = parseFloat($id('manual-qty').value), unit = $id('manual-unit').value;
+  const cost = fromDisplayNumber(parseFloat($id('manual-cost').value));
+  const exp = $id('manual-date').value || addDays(parseInt($id('manual-days').value, 10) || 1);
+  const code = $id('manual-barcode').value, image = $id('manual-image').value, brand = $id('manual-brand').value;
+  if (code && !appState.barcodes[code]) appState.barcodes[code] = { name, brand, image };   // own product DB
+  appState.inventory.unshift({ id: 'man-' + Date.now(), name, qty, unit, costPerUnit: cost, prevCost: cost, expiryDate: exp, daysLeft: calcDays(exp),
+    location: $id('manual-location').value, brand, image, barcode: code, lot: `LOT #MAN-${Math.floor(100 + Math.random() * 899)}`, emoji: getIngredientEmoji(name), recipe: buildSmartRecipe(name, cost) });
+  saveState(); renderInventory(); e.target.reset(); $id('barcode-result').textContent = ''; $id('date-ocr-result').textContent = '';
+  switchTab('radar'); showToast(`✅ Added ${esc(name)} (expires ${exp}).`);
+}
+const _origCommit = window.commitParsedItems;
+window.commitParsedItems = function () {
+  parsedScanQueue.forEach(it => { it.expiryDate = addDays(it.daysLeft || 1); it.location = it.location || guessLocation(it); });
+  _origCommit();
+};
+
+/* ---------- Notifications engine ---------- */
+const hm = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+function inQuiet(now = new Date()) {
+  const q = appState.notif.quiet; if (!q.on) return false;
+  const m = now.getHours() * 60 + now.getMinutes(), a = hm(q.start), b = hm(q.end);
+  return a > b ? (m >= a || m < b) : (m >= a && m < b);
+}
+function pushNote(title, body) {
+  showToast('🔔 ' + body, 'warning');
+  if ('Notification' in window && Notification.permission === 'granted') { try { new Notification(title, { body }); } catch (e) {} }
+}
+function dueItems() {
+  const n = appState.notif;
+  return appState.inventory.filter(i => !n.muted.includes(i.location) && (i.daysLeft < 0 || n.leads.includes(i.daysLeft)));
+}
+function summarize(items) {
+  const by = {}; items.forEach(i => (by[i.location] = by[i.location] || []).push(i));
+  return Object.entries(by).map(([l, a]) => { const ex = a.filter(i => i.daysLeft < 0).length, soon = a.length - ex;
+    return `${l}: ${[soon ? soon + ' expiring soon' : '', ex ? ex + ' expired' : ''].filter(Boolean).join(', ')}`; }).join(' • ');
+}
+function runNotificationEngine(force) {
+  ensureState(); const n = appState.notif;
+  if (force) { const all = dueItems(); pushNote('FreshFoodLoop Daily Digest', all.length ? summarize(all) : 'Nothing needs attention 🎉'); return; }
+  if (inQuiet()) return;
+  if (n.mode === 'instant') {
+    const fresh = dueItems().filter(i => !appState.notified[i.id + ':' + (i.daysLeft < 0 ? 'x' : i.daysLeft)]);
+    if (!fresh.length) return;
+    fresh.forEach(i => appState.notified[i.id + ':' + (i.daysLeft < 0 ? 'x' : i.daysLeft)] = 1);
+    pushNote('FreshFoodLoop Alert', summarize(fresh)); saveState();
+  } else {
+    const now = new Date(), today = isoDate(now);
+    if (n.lastDigest === today || now.getHours() * 60 + now.getMinutes() < hm(n.digestTime)) return;
+    n.lastDigest = today; const all = dueItems(); saveState();
+    if (all.length) pushNote('FreshFoodLoop Daily Digest', summarize(all));
+  }
+}
+function setLead(d, on) { const l = appState.notif.leads; appState.notif.leads = on ? [...new Set([...l, d])] : l.filter(x => x !== d); saveState(); }
+function setNotif(k, v) { appState.notif[k] = v; saveState(); renderSettings(); }
+function setQuiet(k, v) { appState.notif.quiet[k] = v; saveState(); }
+function toggleMute(i, on) { const nm = appState.locations[i].name, m = appState.notif.muted.filter(x => x !== nm); appState.notif.muted = on ? m : [...m, nm]; saveState(); }
+async function askNotifPermission() { if (!('Notification' in window)) return showToast('Notifications not supported here.', 'warning'); const p = await Notification.requestPermission(); showToast(p === 'granted' ? '✅ Phone notifications enabled' : 'Permission not granted', p === 'granted' ? 'success' : 'warning'); }
+
+/* ---------- Locations ---------- */
+function addLocation() {
+  const name = $id('new-loc-name').value.trim(), icon = $id('new-loc-icon').value.trim() || '📍';
+  if (!name || appState.locations.some(l => l.name.toLowerCase() === name.toLowerCase())) return showToast('Enter a unique location name.', 'warning');
+  appState.locations.push({ name, icon }); saveState(); renderSettings(); renderInventory();
+}
+function removeLocation(i) {
+  const l = appState.locations[i];
+  if (appState.inventory.some(x => x.location === l.name)) return showToast(`Move items out of ${esc(l.name)} first.`, 'warning');
+  appState.locations.splice(i, 1); saveState(); renderSettings(); renderInventory();
+}
+
+/* ---------- Settings tab ---------- */
+function renderSettings() {
+  ensureState(); const n = appState.notif, root = $id('settings-root'); if (!root) return;
+  const card = 'bg-white rounded-2xl p-4 sm:p-5 border border-earth/10 shadow-sm space-y-3', inp = 'px-2.5 py-1.5 rounded-xl bg-canvas border border-earth/15 text-xs font-bold';
+  const leadOpts = [[7,'1 week before'],[3,'3 days before'],[1,'1 day before'],[0,'On expiry day']];
+  const used = appState.log.filter(l => l.kind === 'consumed').length, tossed = appState.log.filter(l => l.kind === 'tossed').length;
+  root.innerHTML = `
+  <div class="${card}"><h2 class="text-lg font-extrabold text-earth">📍 Storage Locations</h2>
+    <div class="flex flex-wrap gap-2">${appState.locations.map((l, i) => `<span class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 text-xs font-bold">${l.icon} ${esc(l.name)} <span class="text-earth/50">(${appState.inventory.filter(x => x.location === l.name).length})</span> <button onclick="removeLocation(${i})" class="text-berry ml-1">✕</button></span>`).join('')}</div>
+    <div class="flex gap-2"><input id="new-loc-icon" maxlength="2" placeholder="🏠" class="${inp} w-14 text-center"><input id="new-loc-name" placeholder="New location (e.g. Garage Freezer)" class="${inp} flex-1"><button onclick="addLocation()" class="px-3 rounded-xl bg-garden text-white text-xs font-extrabold">Add</button></div></div>
+
+  <div class="${card}"><h2 class="text-lg font-extrabold text-earth">🔔 Notifications</h2>
+    <div><p class="text-xs font-bold text-earth mb-1.5">Alert me…</p><div class="flex flex-wrap gap-2">${leadOpts.map(([d, t]) => `<label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 text-xs font-bold flex items-center gap-1.5"><input type="checkbox" ${n.leads.includes(d) ? 'checked' : ''} onchange="setLead(${d}, this.checked)"> ${t}</label>`).join('')}</div></div>
+    <div class="grid sm:grid-cols-2 gap-3">
+      <div><p class="text-xs font-bold text-earth mb-1.5">Style</p><div class="flex gap-2 text-xs font-bold">
+        <label class="flex items-center gap-1"><input type="radio" name="nmode" ${n.mode === 'digest' ? 'checked' : ''} onchange="setNotif('mode','digest')"> Daily digest</label>
+        <label class="flex items-center gap-1"><input type="radio" name="nmode" ${n.mode === 'instant' ? 'checked' : ''} onchange="setNotif('mode','instant')"> Instant</label></div>
+        ${n.mode === 'digest' ? `<div class="mt-2 text-xs font-bold">Send at <input type="time" value="${n.digestTime}" onchange="setNotif('digestTime',this.value)" class="${inp}"></div>` : ''}</div>
+      <div><label class="text-xs font-bold text-earth flex items-center gap-1.5"><input type="checkbox" ${n.quiet.on ? 'checked' : ''} onchange="setQuiet('on',this.checked)"> Quiet hours</label>
+        <div class="mt-2 text-xs font-bold flex items-center gap-1.5"><input type="time" value="${n.quiet.start}" onchange="setQuiet('start',this.value)" class="${inp}"> to <input type="time" value="${n.quiet.end}" onchange="setQuiet('end',this.value)" class="${inp}"></div></div></div>
+    <div><p class="text-xs font-bold text-earth mb-1.5">Alerts per location (turn off to mute)</p><div class="flex flex-wrap gap-2">${appState.locations.map((l, i) => `<label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 text-xs font-bold flex items-center gap-1.5"><input type="checkbox" ${n.muted.includes(l.name) ? '' : 'checked'} onchange="toggleMute(${i}, this.checked)"> ${l.icon} ${esc(l.name)}</label>`).join('')}</div></div>
+    <div class="flex flex-wrap gap-2"><button onclick="askNotifPermission()" class="px-3 py-2 rounded-xl bg-earth text-white text-xs font-bold">Enable phone alerts</button><button onclick="runNotificationEngine(true)" class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">Send test summary</button></div></div>
+
+  <div class="${card}"><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-lg font-extrabold text-earth">♻️ Recently Deleted</h2>
+    <div class="text-xs font-bold flex items-center gap-2">Keep for <select onchange="setNotif('retention',+this.value)" class="${inp}"><option value="7" ${n.retention === 7 ? 'selected' : ''}>7 days</option><option value="14" ${n.retention === 14 ? 'selected' : ''}>14 days</option></select>
+    <button onclick="emptyTrash()" class="text-berry">Empty</button></div></div>
+    <p class="text-[11px] text-earth/65">All-time: ✅ ${used} used • 🗑 ${tossed} wasted (${formatMoney(appState.stats.wasteValue)} lost)</p>
+    ${appState.trash.length ? appState.trash.map(t => `<div class="flex items-center justify-between gap-2 py-2 border-t border-earth/10 text-xs"><span><b>${esc(t.item.name)}</b> • ${{consumed:'✅ Used',tossed:'🗑 Tossed',removed:'Removed'}[t.kind]} • ${Math.max(0, Math.ceil(n.retention - (Date.now() - t.deletedAt) / 864e5))}d left</span><span class="flex gap-2"><button onclick="restoreItem('${t.item.id}')" class="font-extrabold text-garden-dark">Restore</button><button onclick="deleteForever('${t.item.id}')" class="text-berry">Delete</button></span></div>`).join('') : '<p class="text-xs text-earth/55">Nothing deleted recently.</p>'}</div>`;
+}
+
+/* ---------- Boot ---------- */
+window.addEventListener('DOMContentLoaded', () => {
+  lucide.createIcons(); renderSettings();
+  runNotificationEngine(); setInterval(() => { renderInventory(); runNotificationEngine(); }, 60000);
+});
+</script>
+
 </body>
 </html>
