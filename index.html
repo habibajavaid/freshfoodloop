@@ -28,6 +28,8 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Real Browser OCR: Tesseract.js v5 -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- QR/Barcode camera fallback for browsers without BarcodeDetector (e.g., iPhone Safari) -->
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
 
   <script>
     tailwind.config = {
@@ -330,7 +332,7 @@
                 <p class="text-xs font-extrabold text-earth">2️⃣ Expiry date OCR (EXP / Best By)</p>
                 <label class="block px-3 py-2.5 rounded-xl bg-garden hover:bg-garden-dark text-white text-xs font-extrabold text-center cursor-pointer">📸 Point camera at date
                   <input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanDateFromFile(event)" /></label>
-                <p class="text-[11px] text-earth/60">Reads 12/08/2027, 12.08.27, 2027-08-12, AUG 2027, 15 AUG 2027…</p>
+                <p class="text-[11px] text-earth/60">Reads 12/08/2027, 12.08.27, 12 08 2027, 2027-08-12, AUG 2027, 15 AUG 2027… If it's unreadable, pick the date manually below.</p>
                 <div id="date-ocr-result" class="text-xs"></div>
               </div>
             </div>
@@ -1877,11 +1879,16 @@ function updateManualVerdict() {
 /* ---------- QR / GS1 expiry parsing ---------- */
 function parseGS1Date(text) {
   const padded = s => String(s).padStart(2, '0');
-  let m = String(text).match(/\(17\)\s*(\d{6})/) || String(text).match(/(?:^|\D)17(\d{6})(?:\D|$)/);
+  let m = String(text).match(/\(17\)\s*(\d{6})/) || String(text).match(/(?:^|\D)17(\d{6})(?:\D|$)|\/17\/(\d{6})/);
   if (!m) return null;
-  const yy = +m[1].slice(0,2), mm = +m[1].slice(2,4), dd = +m[1].slice(4,6);
+  const raw = m[1] || m[2];
+  const yy = +raw.slice(0,2), mm = +raw.slice(2,4), dd = +raw.slice(4,6);
   if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
   return `${2000 + yy}-${padded(mm)}-${padded(dd)}`;
+}
+function parseGS1Gtin(text) {
+  const m = String(text).match(/\(01\)\s*(\d{8,14})/) || String(text).match(/\/01\/(\d{8,14})/) || String(text).match(/[?&]01=(\d{8,14})/);
+  return m ? m[1] : null;
 }
 function parseQRExpiry(text) {
   return parseGS1Date(text) || pickExpiry(String(text));
@@ -1897,19 +1904,35 @@ function handleQRText(raw) {
   const text = String(raw || '').trim(); if (!text) return;
   const out = $id('barcode-result');
   if (/^\d{8,14}$/.test(text)) { $id('barcode-input').value = text; lookupBarcode(text); return; }
+  const gtin = parseGS1Gtin(text);
   const name = text.replace(/https?:\/\/\S+/g, ' ').replace(/[()\d]/g, ' ').replace(/\s+/g, ' ').trim();
   if (name.length >= 2 && name.length <= 60) $id('manual-name').value = name;
   const expiry = parseQRExpiry(text);
-  if (out) out.innerHTML = `<p class="text-garden-dark font-bold">✓ QR scanned${name ? ': ' + esc(name) : ''}</p>`;
   if (expiry) {
     $id('manual-date').value = expiry;
     updateManualVerdict();
-    showQRVerdict(expiry, 'Expiry date read directly from the QR code.');
-    scanAlert(expiry, $id('manual-name').value || 'Scanned product');
+    showQRVerdict(expiry, gtin ? 'Expiry and product code read from the same GS1 QR.' : 'Expiry date read directly from the QR code.');
   } else {
     showQRVerdict(null);
-    if (out) out.innerHTML += `<p class="text-earth/65 mt-1">No expiry inside this QR — scan the printed date or pick it manually.</p>`;
   }
+  if (out) {
+    out.innerHTML = `<p class="text-garden-dark font-bold">✓ QR scanned${name ? ': ' + esc(name) : ''}</p>`
+      + (gtin ? `<p class="text-earth/65 mt-1">Product code in QR: <b>${esc(gtin)}</b> — looking it up…</p>` : '')
+      + (!expiry ? `<p class="text-earth/65 mt-1">No expiry inside this QR — scan the printed date or pick it manually.</p>` : '');
+  }
+  if (gtin) { $id('barcode-input').value = gtin; lookupBarcode(gtin); }
+  if (expiry) scanAlert(expiry, $id('manual-name').value || 'Scanned product');
+}
+function revealQuickAdd() {
+  const nameEl = $id('manual-name');
+  nameEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => nameEl.focus({ preventScroll: true }), 350);
+  showToast('Type the product name, confirm the expiry, then tap Add.');
+}
+function focusDateInput() {
+  const el = $id('manual-date');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => el.focus({ preventScroll: true }), 300);
 }
 
 /* ---------- Scan alert engine (instant expired / soon alerts while scanning) ---------- */
@@ -1917,7 +1940,7 @@ function scanAlertDeliver(msg, urgent) {
   const sa = appState.scanAlerts;
   if (sa.banner) showToast((urgent ? '🚨 ' : '⏰ ') + msg, urgent ? 'error' : 'warning');
   if (sa.sound) speakRedLineAlert(msg);
-  if (sa.vibrate && navigator.vibrate) { try { navigator.vibrate(urgent ? [200, 80, 200] : [100, 50, 100]); } catch (e) {} }
+  if (sa.vibrate && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) { try { navigator.vibrate(urgent ? [200, 80, 200] : [100, 50, 100]); } catch (e) {} }
   if ('Notification' in window && Notification.permission === 'granted') {
     try { new Notification('FreshFoodLoop — Scan Alert', { body: msg }); } catch (e) {}
   }
@@ -2174,11 +2197,12 @@ function fillProduct(p, code) {
     const v = verdictFor(p.lastExpiry);
     expiryNote = `<p class="mt-1 ${v.cls} font-bold">Last expiry you used for this product: ${p.lastExpiry} — ${v.text}</p>`;
     showQRVerdict(p.lastExpiry, 'Saved from your previous scan of this product.');
-  } else {
+  } else if (!$id('manual-date').value) {
     showQRVerdict(null);
   }
   updateManualVerdict();
-  $id('barcode-result').innerHTML = `<div class="flex items-center gap-2">${p.image ? `<img src="${esc(p.image)}" class="w-12 h-12 rounded-lg object-cover">` : ''}<div><b>${esc(p.name)}</b><br><span class="text-earth/65">${esc(p.brand || 'Unknown brand')}</span></div></div><p class="text-garden-dark font-bold mt-1">✓ Form filled — now scan the printed expiry date.</p>${expiryNote}`;
+  const hasDate = !!$id('manual-date').value;
+  $id('barcode-result').innerHTML = `<div class="flex items-center gap-2">${p.image ? `<img src="${esc(p.image)}" class="w-12 h-12 rounded-lg object-cover">` : ''}<div><b>${esc(p.name)}</b><br><span class="text-earth/65">${esc(p.brand || 'Unknown brand')}</span></div></div><p class="text-garden-dark font-bold mt-1">${hasDate ? '✓ Product ready — expiry set.' : '✓ Form filled — now scan the printed expiry date.'}</p>${expiryNote}<button onclick="revealQuickAdd()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-garden text-white text-[11px] font-extrabold">Set expiry &amp; add ↓</button>`;
 }
 async function lookupBarcode(raw) {
   const src = String(raw ?? $id('barcode-input').value).trim();
@@ -2188,31 +2212,64 @@ async function lookupBarcode(raw) {
   if (code.length < 8) { out.textContent = 'Enter a valid 8–14 digit barcode, or paste the QR text.'; return; }
   ensureState();
   if (appState.barcodes[code]) { fillProduct(appState.barcodes[code], code); return; }
-  out.textContent = 'Searching Open Food Facts…';
-  try {
-    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,image_front_small_url`);
-    const j = await r.json();
-    if (j.status !== 1) { $id('manual-barcode').value = code; out.textContent = 'Product not in database — type the name; it will be saved for next scan.'; return; }
-    const p = { name: j.product.product_name || 'Unnamed product', brand: (j.product.brands || '').split(',')[0], image: j.product.image_front_small_url || '' };
-    fillProduct(p, code);
-  } catch (e) { $id('manual-barcode').value = code; out.textContent = 'Offline/network error — enter name manually.'; }
+  out.textContent = 'Searching product databases…';
+  const hosts = ['world.openfoodfacts.org', 'world.openproductsfacts.org', 'world.openbeautyfacts.org'];
+  let product = null, networkOk = false;
+  for (const host of hosts) {
+    try {
+      const r = await fetch(`https://${host}/api/v2/product/${code}.json?fields=product_name,brands,image_front_small_url`);
+      networkOk = true;
+      const j = await r.json();
+      if (j.status === 1 && j.product) { product = j.product; break; }
+    } catch (e) { /* try next database */ }
+  }
+  if (product) {
+    fillProduct({ name: product.product_name || 'Unnamed product', brand: (product.brands || '').split(',')[0], image: product.image_front_small_url || '' }, code);
+    return;
+  }
+  $id('manual-barcode').value = code;
+  out.innerHTML = networkOk
+    ? `Product not in the global databases. <button onclick="revealQuickAdd()" class="underline font-extrabold text-garden-dark">Type the name &amp; add ↓</button><br><span class="text-earth/55">It will be saved on this phone so the next scan fills it automatically.</span>`
+    : `Offline/network error — <button onclick="revealQuickAdd()" class="underline font-extrabold text-garden-dark">enter the name manually</button>.`;
 }
-let bcStream = null, bcTimer = null;
+let bcStream = null, bcTimer = null, bcControls = null, bcReader = null;
 async function startBarcodeCam() {
-  if (!('BarcodeDetector' in window)) { showToast('Live barcode needs Chrome/Android. Type the number instead (or add ZXing for iOS).', 'warning'); return; }
-  try {
-    const det = new BarcodeDetector({ formats: ['ean_13','ean_8','upc_a','upc_e','code_128','qr_code'] });
-    bcStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
-    const v = $id('barcode-video'); v.srcObject = bcStream; v.classList.remove('hidden'); await v.play();
-    bcTimer = setInterval(async () => {
-      try { const r = await det.detect(v); if (r.length) { const val = r[0].rawValue; stopBarcodeCam();
-        if (/^\d{8,14}$/.test(val)) { $id('barcode-input').value = val; lookupBarcode(val); } else { handleQRText(val); } } } catch (e) {}
-    }, 400);
-  } catch (e) { showToast('Camera blocked — type the barcode number.', 'warning'); }
+  const v = $id('barcode-video');
+  if ('BarcodeDetector' in window) {
+    try {
+      const det = new BarcodeDetector({ formats: ['ean_13','ean_8','upc_a','upc_e','code_128','qr_code','data_matrix'] });
+      bcStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+      v.srcObject = bcStream; v.classList.remove('hidden'); await v.play();
+      bcTimer = setInterval(async () => {
+        try { const r = await det.detect(v); if (r.length && r[0].rawValue) handleScanValue(r[0].rawValue); } catch (e) {}
+      }, 400);
+      return;
+    } catch (e) { showToast('Camera blocked — allow camera access or type the number.', 'warning'); return; }
+  }
+  if (window.ZXingBrowser) {
+    try {
+      bcReader = new ZXingBrowser.BrowserMultiFormatReader();
+      bcControls = await bcReader.decodeFromConstraints({ video: { facingMode: { ideal: 'environment' } } }, v, (result) => {
+        if (result && result.getText()) handleScanValue(result.getText());
+      });
+      v.classList.remove('hidden');
+      return;
+    } catch (e) { showToast('Camera blocked — allow camera access or type the number.', 'warning'); return; }
+  }
+  showToast('Live scanning needs Chrome/Android or the online QR fallback. Type the number or paste the QR text instead.', 'warning');
 }
 function stopBarcodeCam() {
-  clearInterval(bcTimer); if (bcStream) bcStream.getTracks().forEach(t => t.stop()); bcStream = null;
-  const v = $id('barcode-video'); if (v) v.classList.add('hidden');
+  clearInterval(bcTimer); bcTimer = null;
+  if (bcControls) { try { bcControls.stop(); } catch (e) {} bcControls = null; }
+  if (bcReader) { try { bcReader.reset(); } catch (e) {} bcReader = null; }
+  if (bcStream) bcStream.getTracks().forEach(t => t.stop()); bcStream = null;
+  const v = $id('barcode-video'); if (v) { v.classList.add('hidden'); v.srcObject = null; }
+}
+function handleScanValue(val) {
+  const text = String(val || '').trim(); if (!text) return;
+  stopBarcodeCam();
+  if (/^\d{8,14}$/.test(text)) { $id('barcode-input').value = text; lookupBarcode(text); }
+  else handleQRText(text);
 }
 
 /* ---------- Dual-Mode Scanner: OCR date recognition ---------- */
@@ -2228,6 +2285,9 @@ function findDates(line) {
     const r = mkDate(fy(m[3]), mo, d); if (r) out.push(r); }          // ambiguous → DD/MM (editable in form)
   const mon = /\b(?:(\d{1,2})\s*)?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s.,\-\/]*(?:(\d{1,2})[\s.,\-\/]+)?(\d{2,4})\b/g;
   while ((m = mon.exec(L))) { const r = mkDate(fy(m[4]), MONTHS[m[2]], +(m[1] || m[3] || 0)); if (r) out.push(r); }
+  const sp = /\b(\d{1,2})[ \t]+(\d{1,2})[ \t]+(20\d{2}|\d{2})\b/g;          // 12 08 2027 (space separated)
+  while ((m = sp.exec(L))) { let a = +m[1], b = +m[2], d2 = a, mo = b; if (a > 12) { d2 = a; mo = b; } else if (b > 12) { mo = a; d2 = b; }
+    const r = mkDate(fy(m[3]), mo, d2); if (r) out.push(r); }
   if (!out.length) { const my = /\b(\d{1,2})[\/.\-](20\d{2}|\d{2})\b/g; while ((m = my.exec(L))) { const r = mkDate(fy(m[2]), +m[1], 0); if (r) out.push(r); } }
   return out;
 }
@@ -2244,19 +2304,43 @@ function pickExpiry(text) {
   const b = pool.sort((a, c) => key(c) - key(a))[0].d;
   return `${b.y}-${String(b.m).padStart(2,'0')}-${String(b.d).padStart(2,'0')}`;
 }
+function dateCanvas(img, scale, mode) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * scale));
+  c.height = Math.max(1, Math.round(img.height * scale));
+  const x = c.getContext('2d');
+  x.filter = mode === 'sharp' ? 'grayscale(1) contrast(2) brightness(1.15)' : 'grayscale(1) contrast(1.6)';
+  x.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
 function scanDateFromFile(ev) {
   const f = ev.target.files && ev.target.files[0]; if (!f) return;
-  const out = $id('date-ocr-result'); out.textContent = '⏳ Reading date…';
+  const out = $id('date-ocr-result');
+  out.innerHTML = '⏳ Reading the date… <span class="text-earth/50">(first run downloads OCR data)</span>';
   const img = new Image();
   img.onload = async () => {
-    const c = document.createElement('canvas'), s = Math.min(1, 1400 / img.width);
-    c.width = img.width * s; c.height = img.height * s;
-    const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.5)'; x.drawImage(img, 0, 0, c.width, c.height);
-    try {
-      const r = await Tesseract.recognize(c, 'eng'); const d = pickExpiry(r.data.text || '');
-      if (d) { $id('manual-date').value = d; updateManualVerdict(); const v = verdictFor(d); out.innerHTML = `✅ Expiry detected: <b>${d}</b><br><span class="font-bold ${v.cls}">${v.text}</span>`; scanAlert(d, $id('manual-name').value || 'Expiry label'); $id('manual-name').scrollIntoView({ behavior:'smooth', block:'center' }); }
-      else out.textContent = '⚠️ No date found — retake closer/brighter or pick date manually.';
-    } catch (e) { out.textContent = '⚠️ OCR failed — choose date manually.'; }
+    let text = '', d = null;
+    const passes = [
+      { scale: Math.min(1, 1400 / img.width), mode: 'gray' },
+      { scale: Math.min(2, 2000 / img.width), mode: 'sharp' },
+      { scale: Math.min(3, 2400 / img.width), mode: 'sharp' }
+    ];
+    for (let i = 0; i < passes.length; i++) {
+      out.innerHTML = `⏳ Reading the date… pass ${i + 1}/${passes.length}`;
+      try { const r = await Tesseract.recognize(dateCanvas(img, passes[i].scale, passes[i].mode), 'eng'); text += '\n' + (r.data.text || ''); } catch (e) { /* try next pass */ }
+      d = pickExpiry(text);
+      if (d) break;
+    }
+    if (d) {
+      $id('manual-date').value = d;
+      updateManualVerdict();
+      const v = verdictFor(d);
+      out.innerHTML = `✅ Expiry detected: <b>${d}</b><br><span class="font-bold ${v.cls}">${v.text}</span>`;
+      scanAlert(d, $id('manual-name').value || 'Expiry label');
+      $id('manual-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      out.innerHTML = `⚠️ No date found — move closer, avoid glare and retry, or <button onclick="focusDateInput()" class="underline font-extrabold text-garden-dark">pick the date manually</button>.`;
+    }
     URL.revokeObjectURL(img.src);
   };
   img.src = URL.createObjectURL(f); ev.target.value = '';
@@ -2301,7 +2385,7 @@ function pushNote(title, body, type = 'warning') {
   const n = appState.notif;
   if (n.inAppBanner !== false) showToast('🔔 ' + body, type);
   if (n.sound !== false) speakRedLineAlert(body);
-  if (n.vibrate !== false && navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
+  if (n.vibrate !== false && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
   if ('Notification' in window && Notification.permission === 'granted') { try { new Notification(title, { body }); } catch (e) {} }
   appState.notesLog.unshift({ title, body, at: Date.now() });
   appState.notesLog = appState.notesLog.slice(0, 40);
