@@ -168,8 +168,11 @@
       <div class="p-3 rounded-2xl bg-white border border-earth/10 space-y-2">
         <div>
           <p class="text-xs font-extrabold text-earth">Sara's Artisan Bakery</p>
-          <p class="text-[11px] text-earth/60">Lahore Kitchen • Free Loop (2% Fee)</p>
+          <p id="sidebar-plan" class="text-[11px] text-earth/60">Lahore Kitchen • Free Loop (2% Fee)</p>
         </div>
+        <button onclick="switchTab('settings')" class="w-full py-1.5 px-2.5 rounded-xl bg-garden/10 hover:bg-garden/20 text-garden-dark border border-garden/25 text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="star" class="w-3.5 h-3.5"></i> Premium • Reviews • Admin
+        </button>
         <button onclick="download512LogoPng()" class="w-full py-1.5 px-2.5 rounded-xl bg-canvas hover:bg-garden/15 text-earth hover:text-garden-dark border border-earth/15 text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
           <i data-lucide="download" class="w-3.5 h-3.5"></i> Download 512×512 Icon
         </button>
@@ -274,6 +277,7 @@
               <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-garden/15 text-garden-dark">Live Sync</span>
             </div>
             <p class="text-xs text-earth/70 mt-0.5">Sorted by urgency. Tap <strong>Prep Special</strong> on expiring items to turn waste into guaranteed pre-orders.</p>
+            <p id="auto-scan-line" class="text-[11px] font-bold text-garden-dark mt-1">Auto expiry scan: —</p>
           </div>
 
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -312,14 +316,15 @@
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div class="bg-canvas rounded-2xl p-3 space-y-2">
-                <p class="text-xs font-extrabold text-earth">1️⃣ Barcode / QR → name, brand, photo</p>
+                <p class="text-xs font-extrabold text-earth">1️⃣ Barcode / QR → name, brand, expiry verdict</p>
                 <div class="flex gap-1.5">
-                  <input id="barcode-input" inputmode="numeric" placeholder="Barcode number" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-earth/15 text-xs font-bold focus:outline-none focus:border-garden" />
+                  <input id="barcode-input" inputmode="text" placeholder="Barcode or QR text" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-earth/15 text-xs font-bold focus:outline-none focus:border-garden" />
                   <button onclick="lookupBarcode()" class="px-3 rounded-xl bg-earth text-white text-xs font-bold">Find</button>
                   <button onclick="startBarcodeCam()" class="px-3 rounded-xl bg-garden text-white text-xs font-bold">📷 Scan</button>
                 </div>
                 <video id="barcode-video" class="hidden w-full rounded-xl bg-black aspect-video object-cover" playsinline muted></video>
                 <div id="barcode-result" class="text-xs"></div>
+                <div id="qr-verdict" class="hidden p-2 rounded-xl border text-[11px] font-extrabold"></div>
               </div>
               <div class="bg-canvas rounded-2xl p-3 space-y-2">
                 <p class="text-xs font-extrabold text-earth">2️⃣ Expiry date OCR (EXP / Best By)</p>
@@ -487,7 +492,8 @@
                 <div><label class="block text-xs font-bold text-earth mb-1">Storage Location</label>
                   <select id="manual-location" class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-earth/15 text-xs font-bold"></select></div>
                 <div><label class="block text-xs font-bold text-earth mb-1">Exact Expiry Date <span class="font-normal text-earth/50">(overrides days)</span></label>
-                  <input type="date" id="manual-date" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" /></div>
+                  <input type="date" id="manual-date" onchange="updateManualVerdict()" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+                  <div id="manual-verdict" class="hidden mt-1"></div></div>
               </div>
               <input type="hidden" id="manual-brand"><input type="hidden" id="manual-image"><input type="hidden" id="manual-barcode">
 
@@ -972,7 +978,7 @@
       setTimeout(() => { if (toast.parentElement) toast.remove(); }, 4200);
     }
 
-    // Feature 1: Alert when ingredients hit the red line (<= 1 day left)
+    // Feature 1: Alert when ingredients hit the red line (expired or <= 1 day left)
     function checkRedLineNotifications() {
       const redItems = appState.inventory.filter(item => item.daysLeft <= 1);
       const alertBar = document.getElementById('redline-alert-bar');
@@ -985,8 +991,12 @@
         return;
       }
 
-      const names = redItems.map(i => `${i.name} (${i.daysLeft}d)`).join(', ');
-      alertText.textContent = `Red line reached for: ${names}. Cook or prep a daily special today!`;
+      const expired = redItems.filter(i => i.daysLeft < 0).length;
+      const names = redItems.filter(i => i.daysLeft >= 0).map(i => `${i.name} (${i.daysLeft}d)`).join(', ');
+      alertText.textContent = expired
+        ? `${expired} item(s) already EXPIRED — do not sell.${names ? ' Also expiring today: ' + names : ''}`
+        : `Red line reached for: ${names}. Cook or prep a daily special today!`;
+      alertText.classList.toggle('text-berry', expired > 0);
       alertBar.classList.remove('hidden');
 
       const sig = redItems.map(i => `${i.id}:${i.daysLeft}`).join('|');
@@ -1456,6 +1466,7 @@
 
       container.innerHTML = parsedScanQueue.map((item, idx) => {
         const hike = item.costPerUnit - item.prevCost;
+        const pv = verdictFor(addDays(item.daysLeft || 1));
         return `
           <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             <div>
@@ -1465,11 +1476,12 @@
                 ${item.noDateApplied ? `<span class="px-2 py-0.5 rounded bg-earth/10 text-earth font-bold text-[10px]">No Date → Default Applied</span>` : ''}
               </div>
               <p class="text-[11px] text-earth/65 mt-0.5">Unit Cost: <strong>${formatMoney(item.costPerUnit)}/${item.unit}</strong></p>
+              <span id="parsed-verdict-${idx}" class="text-[10px] font-bold ${pv.cls}">${pv.text}</span>
             </div>
 
             <div class="flex items-center gap-2">
               <label class="text-[11px] font-bold text-earth/75">Expiry (Days):</label>
-              <input type="number" min="1" max="30" value="${item.daysLeft}" onchange="parsedScanQueue[${idx}].daysLeft = parseInt(this.value, 10) || 1" class="w-16 px-2 py-1 rounded-lg bg-canvas border border-earth/20 font-extrabold text-earth text-xs" />
+              <input type="number" min="1" max="30" value="${item.daysLeft}" onchange="parsedScanQueue[${idx}].daysLeft = parseInt(this.value, 10) || 1; const v = verdictFor(addDays(parsedScanQueue[${idx}].daysLeft)); const el = document.getElementById('parsed-verdict-${idx}'); if (el) { el.textContent = v.text; el.className = 'text-[10px] font-bold ' + v.cls; }" class="w-16 px-2 py-1 rounded-lg bg-canvas border border-earth/20 font-extrabold text-earth text-xs" />
             </div>
           </div>
         `;
@@ -1817,6 +1829,17 @@ function ensureState() {
   s.locations = s.locations || [{name:'Fridge',icon:'🧊'},{name:'Freezer',icon:'❄️'},{name:'Pantry',icon:'🫙'},{name:'Medicine Box',icon:'💊'},{name:'Store Room',icon:'📦'}];
   s.trash = s.trash || []; s.log = s.log || []; s.notified = s.notified || {}; s.barcodes = s.barcodes || {};
   s.notif = s.notif || { leads:[7,3,1,0], mode:'digest', digestTime:'08:00', quiet:{on:true,start:'21:00',end:'08:00'}, muted:[], retention:14, lastDigest:'' };
+  s.notif.sound = s.notif.sound !== false;
+  s.notif.vibrate = s.notif.vibrate !== false;
+  s.notif.inAppBanner = s.notif.inAppBanner !== false;
+  s.notif.expiredAlerts = s.notif.expiredAlerts !== false;
+  s.notif.soonAlerts = s.notif.soonAlerts !== false;
+  s.reviews = s.reviews || [];
+  s.premium = s.premium || { plan:'free', since:null, trialEndsAt:null, code:null };
+  s.admin = s.admin || { pin:'4321', flags:{ premiumGate:true, reviews:true, autoExpiry:true } };
+  s.admin.flags = Object.assign({ premiumGate:true, reviews:true, autoExpiry:true }, s.admin.flags || {});
+  s.scanAlerts = Object.assign({ enabled:true, expired:true, soon:true, soonDays:7, banner:true, sound:true, vibrate:true }, s.scanAlerts || {});
+  s.notesLog = s.notesLog || [];
   s.stats.wasteValue = s.stats.wasteValue || 0;
   s.inventory.forEach(i => {
     if (!i.expiryDate) i.expiryDate = addDays(i.daysLeft ?? 1);
@@ -1827,6 +1850,210 @@ function ensureState() {
   s.trash = s.trash.filter(t => t.deletedAt > cutoff);   // auto permanent delete
 }
 ensureState();
+
+/* ---------- Expiry verdict engine (auto tells expired / expiring soon) ---------- */
+function verdictFor(dateStr) {
+  const d = calcDays(dateStr);
+  if (d < 0) return { code:'expired', days:d, text:`Expired ${-d} day${-d===1?'':'s'} ago — do not sell.`, cls:'text-berry', bg:'bg-berry/10 border-berry/40' };
+  if (d === 0) return { code:'today', days:d, text:'Expires TODAY — use it now.', cls:'text-berry', bg:'bg-berry/10 border-berry/40' };
+  if (d <= 3) return { code:'soon', days:d, text:`This product will expire soon — in ${d} day${d===1?'':'s'}.`, cls:'text-citrus', bg:'bg-citrus/10 border-citrus/40' };
+  if (d <= 7) return { code:'watch', days:d, text:`Use within ${d} days — keep it on the radar.`, cls:'text-citrus', bg:'bg-citrus/10 border-citrus/40' };
+  return { code:'fresh', days:d, text:`Fresh — ${d} days left.`, cls:'text-garden-dark', bg:'bg-garden/10 border-garden/40' };
+}
+function verdictLine(item) {
+  if (!item || !item.expiryDate || appState.admin.flags.autoExpiry === false) return '';
+  const v = verdictFor(item.expiryDate);
+  return `<p class="text-[11px] font-bold ${v.cls}">${v.text}</p>`;
+}
+function updateManualVerdict() {
+  const box = $id('manual-verdict'); if (!box) return;
+  const date = $id('manual-date').value;
+  if (!date) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const v = verdictFor(date);
+  box.className = `mt-1 p-2 rounded-xl border text-[11px] font-extrabold ${v.bg} ${v.cls}`;
+  box.innerHTML = `${v.text} <span class="font-semibold">(expires ${date})</span>`;
+}
+
+/* ---------- QR / GS1 expiry parsing ---------- */
+function parseGS1Date(text) {
+  const padded = s => String(s).padStart(2, '0');
+  let m = String(text).match(/\(17\)\s*(\d{6})/) || String(text).match(/(?:^|\D)17(\d{6})(?:\D|$)/);
+  if (!m) return null;
+  const yy = +m[1].slice(0,2), mm = +m[1].slice(2,4), dd = +m[1].slice(4,6);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  return `${2000 + yy}-${padded(mm)}-${padded(dd)}`;
+}
+function parseQRExpiry(text) {
+  return parseGS1Date(text) || pickExpiry(String(text));
+}
+function showQRVerdict(dateStr, note) {
+  const box = $id('qr-verdict'); if (!box) return;
+  if (!dateStr) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const v = verdictFor(dateStr);
+  box.className = `p-2 rounded-xl border text-[11px] font-extrabold ${v.bg} ${v.cls}`;
+  box.innerHTML = `📅 ${v.text} <span class="font-semibold">(expiry ${dateStr})</span>${note ? `<br><span class="font-medium">${note}</span>` : ''}`;
+}
+function handleQRText(raw) {
+  const text = String(raw || '').trim(); if (!text) return;
+  const out = $id('barcode-result');
+  if (/^\d{8,14}$/.test(text)) { $id('barcode-input').value = text; lookupBarcode(text); return; }
+  const name = text.replace(/https?:\/\/\S+/g, ' ').replace(/[()\d]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (name.length >= 2 && name.length <= 60) $id('manual-name').value = name;
+  const expiry = parseQRExpiry(text);
+  if (out) out.innerHTML = `<p class="text-garden-dark font-bold">✓ QR scanned${name ? ': ' + esc(name) : ''}</p>`;
+  if (expiry) {
+    $id('manual-date').value = expiry;
+    updateManualVerdict();
+    showQRVerdict(expiry, 'Expiry date read directly from the QR code.');
+    scanAlert(expiry, $id('manual-name').value || 'Scanned product');
+  } else {
+    showQRVerdict(null);
+    if (out) out.innerHTML += `<p class="text-earth/65 mt-1">No expiry inside this QR — scan the printed date or pick it manually.</p>`;
+  }
+}
+
+/* ---------- Scan alert engine (instant expired / soon alerts while scanning) ---------- */
+function scanAlertDeliver(msg, urgent) {
+  const sa = appState.scanAlerts;
+  if (sa.banner) showToast((urgent ? '🚨 ' : '⏰ ') + msg, urgent ? 'error' : 'warning');
+  if (sa.sound) speakRedLineAlert(msg);
+  if (sa.vibrate && navigator.vibrate) { try { navigator.vibrate(urgent ? [200, 80, 200] : [100, 50, 100]); } catch (e) {} }
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification('FreshFoodLoop — Scan Alert', { body: msg }); } catch (e) {}
+  }
+}
+function scanAlert(dateStr, label) {
+  const sa = appState.scanAlerts;
+  if (!sa.enabled || !dateStr) return;
+  const v = verdictFor(dateStr);
+  const isExpired = v.code === 'expired' || v.code === 'today';
+  const isSoon = (v.code === 'soon' || v.code === 'watch') && v.days <= sa.soonDays;
+  if (isExpired && !sa.expired) return;
+  if (!isExpired && !(isSoon && sa.soon)) return;
+  if (!isExpired && !isSoon) return;
+  scanAlertDeliver(`${label ? label + ' — ' : ''}${v.text}`, isExpired);
+}
+function scanAlertSummary(items) {
+  if (!appState.scanAlerts.enabled || !items.length) return;
+  const exp = items.filter(i => i.daysLeft < 0 || i.daysLeft === 0).length;
+  const soon = items.length - exp;
+  if (exp && !appState.scanAlerts.expired) return;
+  if (!exp && !appState.scanAlerts.soon) return;
+  const parts = [];
+  if (exp) parts.push(`${exp} expired`);
+  if (soon) parts.push(`${soon} expiring within ${appState.scanAlerts.soonDays} days`);
+  scanAlertDeliver(`Invoice scan: ${parts.join(' • ')}.`, exp > 0);
+}
+function setScanAlert(k, v) { appState.scanAlerts[k] = v; saveState(); renderSettings(); }
+
+/* ---------- Premium tier (local demo unlocking) ---------- */
+const FREE_MAX_ITEMS = 25, FREE_MAX_LOCATIONS = 3;
+function isPro() {
+  const p = appState.premium;
+  if (!appState.admin.flags.premiumGate) return true;
+  if (p.plan === 'pro') return true;
+  if (p.trialEndsAt && Date.now() < p.trialEndsAt) return true;
+  return false;
+}
+function planLabel() {
+  const p = appState.premium;
+  if (p.plan === 'pro') return 'Pro • Lifetime';
+  if (p.trialEndsAt && Date.now() < p.trialEndsAt) return `Pro Trial • ${Math.ceil((p.trialEndsAt - Date.now()) / 864e5)}d left`;
+  return 'Free';
+}
+function updatePlanUI() {
+  const el = $id('sidebar-plan'); if (el) el.textContent = `Lahore Kitchen • ${planLabel()} (2% Fee)`;
+}
+function activateTrial() {
+  appState.premium.trialEndsAt = Date.now() + 14 * 864e5;
+  saveState(); renderSettings(); updatePlanUI();
+  showToast('🎁 14-day Pro trial activated — unlimited items, export & advanced alerts.');
+}
+function redeemPro() {
+  const code = ($id('pro-code').value || '').trim().toUpperCase();
+  if (code === 'FRESH2026' || code === 'PRO-2026') {
+    appState.premium = { plan:'pro', since: Date.now(), trialEndsAt: null, code };
+    saveState(); renderSettings(); updatePlanUI();
+    showToast('⭐ Pro unlocked! Thank you for supporting FreshFoodLoop.');
+  } else showToast('Invalid code. Demo code is FRESH2026.', 'error');
+}
+function cancelPro() {
+  appState.premium = { plan:'free', since:null, trialEndsAt:null, code:null };
+  saveState(); renderSettings(); updatePlanUI();
+  showToast('Downgraded to Free plan.');
+}
+
+/* ---------- Internal reviews ---------- */
+function setReviewStars(n) {
+  $id('review-stars').value = n;
+  document.querySelectorAll('.star-btn').forEach((b, i) => { b.textContent = i < n ? '★' : '☆'; b.classList.toggle('text-citrus', i < n); b.classList.toggle('text-earth/30', i >= n); });
+}
+function submitReview(e) {
+  e.preventDefault(); ensureState();
+  if (!appState.admin.flags.reviews) return showToast('Reviews are turned off by the developer.', 'warning');
+  const name = ($id('review-name').value || '').trim() || 'Guest';
+  const stars = parseInt($id('review-stars').value, 10) || 5;
+  const text = ($id('review-text').value || '').trim();
+  if (!text) return showToast('Write a short review first.', 'warning');
+  appState.reviews.unshift({ id:'rev-' + Date.now(), name, stars, text, at: Date.now(), status:'open', reply:'' });
+  saveState(); e.target.reset(); setReviewStars(5); renderSettings();
+  showToast('⭐ Review submitted — thank you!');
+}
+function avgRating() {
+  const r = appState.reviews; return r.length ? (r.reduce((a, b) => a + b.stars, 0) / r.length).toFixed(1) : '—';
+}
+function resolveReview(id) { const r = appState.reviews.find(x => x.id === id); if (r) { r.status = 'resolved'; saveState(); renderSettings(); } }
+function deleteReview(id) { appState.reviews = appState.reviews.filter(x => x.id !== id); saveState(); renderSettings(); }
+function replyReview(id) {
+  const el = $id('reply-' + id), r = appState.reviews.find(x => x.id === id);
+  if (r && el) { r.reply = el.value.trim(); r.status = 'resolved'; saveState(); renderSettings(); showToast('Reply saved.'); }
+}
+
+/* ---------- Developer admin ---------- */
+let adminUnlocked = false;
+function adminLogin() {
+  const pin = ($id('admin-pin') ? $id('admin-pin').value : '').trim();
+  if (pin === appState.admin.pin) { adminUnlocked = true; renderSettings(); showToast('🔐 Admin unlocked.'); }
+  else showToast('Wrong PIN. Default is 4321.', 'error');
+}
+function adminLock() { adminUnlocked = false; renderSettings(); }
+function setFlag(k, on) { appState.admin.flags[k] = on; saveState(); renderSettings(); renderInventory(); }
+function saveAdminPin() {
+  const p = ($id('admin-new-pin').value || '').trim();
+  if (p.length < 4) return showToast('PIN must be at least 4 characters.', 'warning');
+  appState.admin.pin = p; saveState(); showToast('Admin PIN updated.');
+}
+function delBarcode(code) { delete appState.barcodes[code]; saveState(); renderSettings(); }
+function wipeAll() {
+  if (!confirm('Delete ALL FreshFoodLoop data permanently? This cannot be undone.')) return;
+  localStorage.removeItem('freshfoodloop_pwa_v2');
+  location.reload();
+}
+
+/* ---------- Storage & backup ---------- */
+function storageKB() { return (JSON.stringify(appState).length / 1024).toFixed(1); }
+function exportBackup() {
+  if (!isPro() && !adminUnlocked) return showToast('Backup export is a Pro feature — start the free trial in Premium above.', 'warning');
+  const blob = new Blob([JSON.stringify({ app:'FreshFoodLoop', v:'3.1', exportedAt:new Date().toISOString(), state:appState }, null, 2)], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `freshfoodloop-backup-${isoDate(new Date())}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  showToast('💾 Backup exported to your downloads.');
+}
+function importBackup(ev) {
+  const f = ev.target.files && ev.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = e => {
+    try {
+      const j = JSON.parse(e.target.result), st = j.state || j;
+      if (!st || !Array.isArray(st.inventory)) throw new Error('bad file');
+      appState = st; ensureState(); saveState();
+      renderInventory(); renderSettings(); populateSpecialDropdown(); updatePlanUI(); renderReservationsPortal();
+      showToast('✅ Backup restored successfully.');
+    } catch (err) { showToast('That file is not a valid FreshFoodLoop backup.', 'error'); }
+  };
+  r.readAsText(f); ev.target.value = '';
+}
 
 /* ---------- Smart Status Engine ---------- */
 function statusOf(d) { return d < 0 ? 'expired' : d <= 7 ? 'soon' : 'fresh'; }
@@ -1856,6 +2083,18 @@ function renderInventory() {
   });
   const urgent = appState.inventory.filter(i => i.daysLeft <= 1).length;
   $id('desk-badge-urgent').textContent = urgent; $id('mob-badge-urgent').textContent = urgent;
+  const expiredN = appState.inventory.filter(i => i.daysLeft < 0).length;
+  const soonN = appState.inventory.filter(i => i.daysLeft >= 0 && i.daysLeft <= 7).length;
+  const scanLine = $id('auto-scan-line');
+  if (scanLine) {
+    if (appState.admin.flags.autoExpiry === false) {
+      scanLine.textContent = 'Auto expiry detection is off (admin setting).';
+      scanLine.className = 'text-[11px] font-bold mt-1 text-earth/55';
+    } else {
+      scanLine.textContent = `Auto expiry scan: ${expiredN} expired • ${soonN} expiring soon • ${appState.inventory.length} total stored`;
+      scanLine.className = `text-[11px] font-bold mt-1 ${expiredN ? 'text-berry' : soonN ? 'text-citrus' : 'text-garden-dark'}`;
+    }
+  }
   checkRedLineNotifications();
   if (!list.length) { grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-earth/10 text-xs text-earth/65">No items here. Scan a barcode, date or receipt in the Scan tab!</div>`; return; }
   grid.innerHTML = list.map(item => {
@@ -1876,6 +2115,7 @@ function renderInventory() {
         </div>
         <div class="w-full h-1.5 bg-earth/10 rounded-full overflow-hidden"><div class="h-full ${s.bar} rounded-full" style="width:${s.w}"></div></div>
         <div class="flex items-center justify-between text-xs pt-0.5"><span class="text-earth/80">Unit Cost: <strong class="text-earth">${formatMoney(item.costPerUnit)}/${item.unit}</strong></span>${price}</div>
+        ${verdictLine(item)}
       </div>
       <div class="pt-2.5 border-t border-earth/10 space-y-1.5">
         <div class="flex items-center gap-1.5">
@@ -1921,19 +2161,31 @@ function restoreItem(id) {
   appState.inventory.unshift(it); saveState(); renderInventory(); renderSettings();
   showToast(`↩️ Restored ${esc(it.name)}`);
 }
-function deleteForever(id) { appState.trash = appState.trash.filter(t => t.item.id !== id); saveState(); renderSettings(); }
-function emptyTrash() { appState.trash = []; saveState(); renderSettings(); }
+function deleteForever(id) { if (!confirm('Delete this item permanently? It cannot be undone.')) return; appState.trash = appState.trash.filter(t => t.item.id !== id); saveState(); renderSettings(); }
+function emptyTrash() { if (!confirm('Permanently empty the trash? This cannot be undone.')) return; appState.trash = []; saveState(); renderSettings(); showToast('🗑 Trash emptied.'); }
 
 /* ---------- Dual-Mode Scanner: Barcode (Open Food Facts + local DB) ---------- */
 function fillProduct(p, code) {
   $id('manual-name').value = p.name || ''; $id('manual-brand').value = p.brand || '';
   $id('manual-image').value = p.image || ''; $id('manual-barcode').value = code || '';
-  $id('barcode-result').innerHTML = `<div class="flex items-center gap-2">${p.image ? `<img src="${esc(p.image)}" class="w-12 h-12 rounded-lg object-cover">` : ''}<div><b>${esc(p.name)}</b><br><span class="text-earth/65">${esc(p.brand || 'Unknown brand')}</span></div></div><p class="text-garden-dark font-bold mt-1">✓ Form filled — now scan the expiry date.</p>`;
+  let expiryNote = '';
+  if (p.lastExpiry && !$id('manual-date').value) {
+    $id('manual-date').value = p.lastExpiry;
+    const v = verdictFor(p.lastExpiry);
+    expiryNote = `<p class="mt-1 ${v.cls} font-bold">Last expiry you used for this product: ${p.lastExpiry} — ${v.text}</p>`;
+    showQRVerdict(p.lastExpiry, 'Saved from your previous scan of this product.');
+  } else {
+    showQRVerdict(null);
+  }
+  updateManualVerdict();
+  $id('barcode-result').innerHTML = `<div class="flex items-center gap-2">${p.image ? `<img src="${esc(p.image)}" class="w-12 h-12 rounded-lg object-cover">` : ''}<div><b>${esc(p.name)}</b><br><span class="text-earth/65">${esc(p.brand || 'Unknown brand')}</span></div></div><p class="text-garden-dark font-bold mt-1">✓ Form filled — now scan the printed expiry date.</p>${expiryNote}`;
 }
 async function lookupBarcode(raw) {
-  const code = String(raw || $id('barcode-input').value).replace(/\D/g, '');
+  const src = String(raw ?? $id('barcode-input').value).trim();
+  if (/\D/.test(src.replace(/\s/g, ''))) { handleQRText(src); return; }
+  const code = src.replace(/\D/g, '');
   const out = $id('barcode-result');
-  if (code.length < 8) { out.textContent = 'Enter a valid 8–14 digit barcode.'; return; }
+  if (code.length < 8) { out.textContent = 'Enter a valid 8–14 digit barcode, or paste the QR text.'; return; }
   ensureState();
   if (appState.barcodes[code]) { fillProduct(appState.barcodes[code], code); return; }
   out.textContent = 'Searching Open Food Facts…';
@@ -1954,7 +2206,7 @@ async function startBarcodeCam() {
     const v = $id('barcode-video'); v.srcObject = bcStream; v.classList.remove('hidden'); await v.play();
     bcTimer = setInterval(async () => {
       try { const r = await det.detect(v); if (r.length) { const val = r[0].rawValue; stopBarcodeCam();
-        if (/^\d{8,14}$/.test(val)) { $id('barcode-input').value = val; lookupBarcode(val); } else { $id('manual-name').value = val.slice(0, 60); $id('barcode-result').textContent = 'QR text copied to name field.'; } } } catch (e) {}
+        if (/^\d{8,14}$/.test(val)) { $id('barcode-input').value = val; lookupBarcode(val); } else { handleQRText(val); } } } catch (e) {}
     }, 400);
   } catch (e) { showToast('Camera blocked — type the barcode number.', 'warning'); }
 }
@@ -2002,7 +2254,7 @@ function scanDateFromFile(ev) {
     const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.5)'; x.drawImage(img, 0, 0, c.width, c.height);
     try {
       const r = await Tesseract.recognize(c, 'eng'); const d = pickExpiry(r.data.text || '');
-      if (d) { $id('manual-date').value = d; out.innerHTML = `✅ Expiry detected: <b>${d}</b> (check it in the form)`; $id('manual-name').scrollIntoView({ behavior:'smooth', block:'center' }); }
+      if (d) { $id('manual-date').value = d; updateManualVerdict(); const v = verdictFor(d); out.innerHTML = `✅ Expiry detected: <b>${d}</b><br><span class="font-bold ${v.cls}">${v.text}</span>`; scanAlert(d, $id('manual-name').value || 'Expiry label'); $id('manual-name').scrollIntoView({ behavior:'smooth', block:'center' }); }
       else out.textContent = '⚠️ No date found — retake closer/brighter or pick date manually.';
     } catch (e) { out.textContent = '⚠️ OCR failed — choose date manually.'; }
     URL.revokeObjectURL(img.src);
@@ -2013,20 +2265,29 @@ function scanDateFromFile(ev) {
 /* ---------- Manual add (now with location, real expiry date, barcode data) ---------- */
 function handleManualAdd(e) {
   e.preventDefault(); ensureState();
+  if (!isPro() && appState.inventory.length >= FREE_MAX_ITEMS) return showToast(`Free plan stores ${FREE_MAX_ITEMS} items. Upgrade to Pro for unlimited storage.`, 'warning');
   const name = $id('manual-name').value.trim(), qty = parseFloat($id('manual-qty').value), unit = $id('manual-unit').value;
   const cost = fromDisplayNumber(parseFloat($id('manual-cost').value));
   const exp = $id('manual-date').value || addDays(parseInt($id('manual-days').value, 10) || 1);
   const code = $id('manual-barcode').value, image = $id('manual-image').value, brand = $id('manual-brand').value;
-  if (code && !appState.barcodes[code]) appState.barcodes[code] = { name, brand, image };   // own product DB
+  if (code) appState.barcodes[code] = { ...(appState.barcodes[code] || {}), name, brand, image, lastExpiry: exp };   // own product DB with last-known expiry
   appState.inventory.unshift({ id: 'man-' + Date.now(), name, qty, unit, costPerUnit: cost, prevCost: cost, expiryDate: exp, daysLeft: calcDays(exp),
     location: $id('manual-location').value, brand, image, barcode: code, lot: `LOT #MAN-${Math.floor(100 + Math.random() * 899)}`, emoji: getIngredientEmoji(name), recipe: buildSmartRecipe(name, cost) });
-  saveState(); renderInventory(); e.target.reset(); $id('barcode-result').textContent = ''; $id('date-ocr-result').textContent = '';
-  switchTab('radar'); showToast(`✅ Added ${esc(name)} (expires ${exp}).`);
+  saveState(); renderInventory(); e.target.reset(); $id('barcode-result').textContent = ''; $id('date-ocr-result').textContent = ''; updateManualVerdict(); showQRVerdict(null);
+  switchTab('radar');
+  const v = verdictFor(exp), warn = v.code === 'expired' || v.code === 'today';
+  showToast(`✅ Added ${esc(name)} (expires ${exp}). ${v.text}`, warn ? 'warning' : 'success');
 }
 const _origCommit = window.commitParsedItems;
 window.commitParsedItems = function () {
+  if (!isPro() && appState.inventory.length + parsedScanQueue.length > FREE_MAX_ITEMS) return showToast(`Free plan stores ${FREE_MAX_ITEMS} items. Upgrade to Pro for unlimited storage.`, 'warning');
+  const scannedDays = parsedScanQueue.map(it => ({ daysLeft: calcDays(addDays(it.daysLeft || 1)) }));
   parsedScanQueue.forEach(it => { it.expiryDate = addDays(it.daysLeft || 1); it.location = it.location || guessLocation(it); });
   _origCommit();
+  ensureState();
+  const flagged = scannedDays.filter(x => x.daysLeft <= appState.scanAlerts.soonDays);
+  if (flagged.length) setTimeout(() => scanAlertSummary(flagged), 900);
+  else setTimeout(() => showToast('🤖 Auto expiry check: no expired or soon items in this invoice.', 'success'), 900);
 };
 
 /* ---------- Notifications engine ---------- */
@@ -2036,13 +2297,22 @@ function inQuiet(now = new Date()) {
   const m = now.getHours() * 60 + now.getMinutes(), a = hm(q.start), b = hm(q.end);
   return a > b ? (m >= a || m < b) : (m >= a && m < b);
 }
-function pushNote(title, body) {
-  showToast('🔔 ' + body, 'warning');
+function pushNote(title, body, type = 'warning') {
+  const n = appState.notif;
+  if (n.inAppBanner !== false) showToast('🔔 ' + body, type);
+  if (n.sound !== false) speakRedLineAlert(body);
+  if (n.vibrate !== false && navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
   if ('Notification' in window && Notification.permission === 'granted') { try { new Notification(title, { body }); } catch (e) {} }
+  appState.notesLog.unshift({ title, body, at: Date.now() });
+  appState.notesLog = appState.notesLog.slice(0, 40);
 }
 function dueItems() {
   const n = appState.notif;
-  return appState.inventory.filter(i => !n.muted.includes(i.location) && (i.daysLeft < 0 || n.leads.includes(i.daysLeft)));
+  return appState.inventory.filter(i => {
+    if (n.muted.includes(i.location)) return false;
+    if (i.daysLeft < 0) return n.expiredAlerts !== false;            // expired items
+    return n.soonAlerts !== false && n.leads.includes(i.daysLeft);   // upcoming lead-days
+  });
 }
 function summarize(items) {
   const by = {}; items.forEach(i => (by[i.location] = by[i.location] || []).push(i));
@@ -2051,7 +2321,7 @@ function summarize(items) {
 }
 function runNotificationEngine(force) {
   ensureState(); const n = appState.notif;
-  if (force) { const all = dueItems(); pushNote('FreshFoodLoop Daily Digest', all.length ? summarize(all) : 'Nothing needs attention 🎉'); return; }
+  if (force) { const all = dueItems(); pushNote('FreshFoodLoop Daily Digest', all.length ? summarize(all) : 'Nothing needs attention 🎉'); saveState(); return; }
   if (inQuiet()) return;
   if (n.mode === 'instant') {
     const fresh = dueItems().filter(i => !appState.notified[i.id + ':' + (i.daysLeft < 0 ? 'x' : i.daysLeft)]);
@@ -2062,19 +2332,26 @@ function runNotificationEngine(force) {
     const now = new Date(), today = isoDate(now);
     if (n.lastDigest === today || now.getHours() * 60 + now.getMinutes() < hm(n.digestTime)) return;
     n.lastDigest = today; const all = dueItems(); saveState();
-    if (all.length) pushNote('FreshFoodLoop Daily Digest', summarize(all));
+    if (all.length) { pushNote('FreshFoodLoop Daily Digest', summarize(all)); saveState(); }
   }
 }
 function setLead(d, on) { const l = appState.notif.leads; appState.notif.leads = on ? [...new Set([...l, d])] : l.filter(x => x !== d); saveState(); }
 function setNotif(k, v) { appState.notif[k] = v; saveState(); renderSettings(); }
 function setQuiet(k, v) { appState.notif.quiet[k] = v; saveState(); }
 function toggleMute(i, on) { const nm = appState.locations[i].name, m = appState.notif.muted.filter(x => x !== nm); appState.notif.muted = on ? m : [...m, nm]; saveState(); }
-async function askNotifPermission() { if (!('Notification' in window)) return showToast('Notifications not supported here.', 'warning'); const p = await Notification.requestPermission(); showToast(p === 'granted' ? '✅ Phone notifications enabled' : 'Permission not granted', p === 'granted' ? 'success' : 'warning'); }
+async function askNotifPermission() {
+  if (!('Notification' in window)) return showToast('Notifications not supported here.', 'warning');
+  const p = await Notification.requestPermission();
+  showToast(p === 'granted' ? '✅ Phone notifications enabled' : 'Permission not granted', p === 'granted' ? 'success' : 'warning');
+  renderSettings();
+}
+function notifPerm() { return ('Notification' in window) ? Notification.permission : 'unsupported'; }
 
 /* ---------- Locations ---------- */
 function addLocation() {
   const name = $id('new-loc-name').value.trim(), icon = $id('new-loc-icon').value.trim() || '📍';
   if (!name || appState.locations.some(l => l.name.toLowerCase() === name.toLowerCase())) return showToast('Enter a unique location name.', 'warning');
+  if (!isPro() && appState.locations.length >= FREE_MAX_LOCATIONS) return showToast(`Free plan supports ${FREE_MAX_LOCATIONS} storage places. Upgrade to Pro for unlimited.`, 'warning');
   appState.locations.push({ name, icon }); saveState(); renderSettings(); renderInventory();
 }
 function removeLocation(i) {
@@ -2085,32 +2362,212 @@ function removeLocation(i) {
 
 /* ---------- Settings tab ---------- */
 function renderSettings() {
-  ensureState(); const n = appState.notif, root = $id('settings-root'); if (!root) return;
-  const card = 'bg-white rounded-2xl p-4 sm:p-5 border border-earth/10 shadow-sm space-y-3', inp = 'px-2.5 py-1.5 rounded-xl bg-canvas border border-earth/15 text-xs font-bold';
+  ensureState();
+  const n = appState.notif, root = $id('settings-root'); if (!root) return;
+  const card = 'bg-white rounded-2xl p-4 sm:p-5 border border-earth/10 shadow-sm space-y-3';
+  const inp = 'px-2.5 py-1.5 rounded-xl bg-canvas border border-earth/15 text-xs font-bold';
   const leadOpts = [[7,'1 week before'],[3,'3 days before'],[1,'1 day before'],[0,'On expiry day']];
   const used = appState.log.filter(l => l.kind === 'consumed').length, tossed = appState.log.filter(l => l.kind === 'tossed').length;
-  root.innerHTML = `
+  const pro = isPro(), perm = notifPerm(), avg = avgRating(), sa = appState.scanAlerts;
+  const permPill = perm === 'granted'
+    ? '<span class="px-2 py-0.5 rounded-full bg-garden/15 text-garden-dark font-extrabold">granted</span>'
+    : perm === 'denied' ? '<span class="px-2 py-0.5 rounded-full bg-berry/10 text-berry font-extrabold">blocked</span>'
+    : perm === 'unsupported' ? '<span class="px-2 py-0.5 rounded-full bg-earth/10 text-earth font-extrabold">unsupported</span>'
+    : '<span class="px-2 py-0.5 rounded-full bg-citrus/15 text-citrus font-extrabold">not asked</span>';
+
+  const premiumCard = `
+  <div class="${card}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-extrabold text-earth">⭐ Premium Plan</h2>
+      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${pro ? 'bg-garden text-white' : 'bg-earth/10 text-earth'}">${planLabel()}</span>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-1.5 text-[11px] text-earth/80">
+      <p>✅ Unlimited items ${pro ? '' : `(Free ${appState.inventory.length}/${FREE_MAX_ITEMS})`}</p>
+      <p>✅ Unlimited storage places ${pro ? '' : `(Free ${appState.locations.length}/${FREE_MAX_LOCATIONS})`}</p>
+      <p>✅ JSON backup export &amp; restore</p>
+      <p>✅ Priority replies on your reviews</p>
+    </div>
+    ${pro
+      ? `<div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs font-bold text-garden-dark">All Pro perks unlocked.</span><button onclick="cancelPro()" class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">Downgrade to Free</button></div>`
+      : `<div class="space-y-2">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="pro-code" placeholder="Pro code (demo: FRESH2026)" class="${inp} flex-1 uppercase">
+            <button onclick="redeemPro()" class="px-3.5 py-2 rounded-xl bg-earth text-white text-xs font-extrabold">Unlock Pro</button>
+          </div>
+          <button onclick="activateTrial()" class="w-full py-2.5 rounded-xl bg-garden text-white text-xs font-extrabold">Start 14-day free trial</button>
+          <p class="text-[11px] text-earth/55">Demo unlocks are local — no payment is taken. Swap in a payment gateway when you go commercial.</p>
+        </div>`}
+  </div>`;
+
+  const locationsCard = `
   <div class="${card}"><h2 class="text-lg font-extrabold text-earth">📍 Storage Locations</h2>
     <div class="flex flex-wrap gap-2">${appState.locations.map((l, i) => `<span class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 text-xs font-bold">${l.icon} ${esc(l.name)} <span class="text-earth/50">(${appState.inventory.filter(x => x.location === l.name).length})</span> <button onclick="removeLocation(${i})" class="text-berry ml-1">✕</button></span>`).join('')}</div>
-    <div class="flex gap-2"><input id="new-loc-icon" maxlength="2" placeholder="🏠" class="${inp} w-14 text-center"><input id="new-loc-name" placeholder="New location (e.g. Garage Freezer)" class="${inp} flex-1"><button onclick="addLocation()" class="px-3 rounded-xl bg-garden text-white text-xs font-extrabold">Add</button></div></div>
+    <div class="flex gap-2"><input id="new-loc-icon" maxlength="2" placeholder="🏠" class="${inp} w-14 text-center"><input id="new-loc-name" placeholder="New location (e.g. Garage Freezer)" class="${inp} flex-1"><button onclick="addLocation()" class="px-3 rounded-xl bg-garden text-white text-xs font-extrabold">Add</button></div>
+    <p class="text-[11px] text-earth/55">Storage places group your stock across fridges, freezers, pantries and medicine boxes.</p></div>`;
 
-  <div class="${card}"><h2 class="text-lg font-extrabold text-earth">🔔 Notifications</h2>
+  const notifLogHtml = appState.notesLog.length
+    ? appState.notesLog.slice(0, 8).map(x => `<div class="py-1.5 border-t border-earth/10 text-[11px]"><b>${esc(x.title)}</b><br>${esc(x.body)} <span class="text-earth/45">• ${new Date(x.at).toLocaleString()}</span></div>`).join('')
+    : '<p class="text-[11px] text-earth/55">No alerts sent yet.</p>';
+  const notifCard = `
+  <div class="${card}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-extrabold text-earth">🔔 Notifications</h2>
+      <span class="text-[11px] font-bold text-earth/60">Phone alerts: ${permPill}</span>
+    </div>
     <div><p class="text-xs font-bold text-earth mb-1.5">Alert me…</p><div class="flex flex-wrap gap-2">${leadOpts.map(([d, t]) => `<label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 text-xs font-bold flex items-center gap-1.5"><input type="checkbox" ${n.leads.includes(d) ? 'checked' : ''} onchange="setLead(${d}, this.checked)"> ${t}</label>`).join('')}</div></div>
+    <div class="flex flex-wrap gap-2 text-xs font-bold">
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${n.expiredAlerts !== false ? 'checked' : ''} onchange="setNotif('expiredAlerts', this.checked)"> Expired items</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${n.soonAlerts !== false ? 'checked' : ''} onchange="setNotif('soonAlerts', this.checked)"> Expiring soon</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${n.inAppBanner !== false ? 'checked' : ''} onchange="setNotif('inAppBanner', this.checked)"> In-app banner</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${n.sound !== false ? 'checked' : ''} onchange="setNotif('sound', this.checked)"> Spoken sound</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${n.vibrate !== false ? 'checked' : ''} onchange="setNotif('vibrate', this.checked)"> Vibration</label>
+    </div>
     <div class="grid sm:grid-cols-2 gap-3">
-      <div><p class="text-xs font-bold text-earth mb-1.5">Style</p><div class="flex gap-2 text-xs font-bold">
+      <div><p class="text-xs font-bold text-earth mb-1.5">Style</p><div class="flex gap-3 text-xs font-bold flex-wrap">
         <label class="flex items-center gap-1"><input type="radio" name="nmode" ${n.mode === 'digest' ? 'checked' : ''} onchange="setNotif('mode','digest')"> Daily digest</label>
         <label class="flex items-center gap-1"><input type="radio" name="nmode" ${n.mode === 'instant' ? 'checked' : ''} onchange="setNotif('mode','instant')"> Instant</label></div>
         ${n.mode === 'digest' ? `<div class="mt-2 text-xs font-bold">Send at <input type="time" value="${n.digestTime}" onchange="setNotif('digestTime',this.value)" class="${inp}"></div>` : ''}</div>
       <div><label class="text-xs font-bold text-earth flex items-center gap-1.5"><input type="checkbox" ${n.quiet.on ? 'checked' : ''} onchange="setQuiet('on',this.checked)"> Quiet hours</label>
         <div class="mt-2 text-xs font-bold flex items-center gap-1.5"><input type="time" value="${n.quiet.start}" onchange="setQuiet('start',this.value)" class="${inp}"> to <input type="time" value="${n.quiet.end}" onchange="setQuiet('end',this.value)" class="${inp}"></div></div></div>
     <div><p class="text-xs font-bold text-earth mb-1.5">Alerts per location (turn off to mute)</p><div class="flex flex-wrap gap-2">${appState.locations.map((l, i) => `<label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 text-xs font-bold flex items-center gap-1.5"><input type="checkbox" ${n.muted.includes(l.name) ? '' : 'checked'} onchange="toggleMute(${i}, this.checked)"> ${l.icon} ${esc(l.name)}</label>`).join('')}</div></div>
-    <div class="flex flex-wrap gap-2"><button onclick="askNotifPermission()" class="px-3 py-2 rounded-xl bg-earth text-white text-xs font-bold">Enable phone alerts</button><button onclick="runNotificationEngine(true)" class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">Send test summary</button></div></div>
+    <div class="flex flex-wrap gap-2"><button onclick="askNotifPermission()" class="px-3 py-2 rounded-xl bg-earth text-white text-xs font-bold">Enable phone alerts</button><button onclick="runNotificationEngine(true)" class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">Send test summary</button></div>
+    <div><p class="text-xs font-bold text-earth mb-1">Recent alert log</p>${notifLogHtml}</div>
+  </div>`;
 
+  const scanAlertsCard = `
+  <div class="${card}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-extrabold text-earth">📷 Scan Alerts</h2>
+      <label class="text-xs font-bold flex items-center gap-1.5"><input type="checkbox" ${sa.enabled ? 'checked' : ''} onchange="setScanAlert('enabled', this.checked)"> Enabled</label>
+    </div>
+    <p class="text-[11px] text-earth/65">The moment you scan a QR code, barcode date or expiry label, FreshFoodLoop checks the date and alerts you if the product is already expired or about to expire.</p>
+    <div class="flex flex-wrap gap-2 text-xs font-bold">
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${sa.expired ? 'checked' : ''} onchange="setScanAlert('expired', this.checked)"> Alert if EXPIRED</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${sa.soon ? 'checked' : ''} onchange="setScanAlert('soon', this.checked)"> Alert if expiring soon</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5">Soon = within <select onchange="setScanAlert('soonDays', +this.value)" class="${inp}">${[3, 7, 14, 30].map(d => `<option value="${d}" ${sa.soonDays === d ? 'selected' : ''}>${d} days</option>`).join('')}</select></label>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs font-bold">
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${sa.banner ? 'checked' : ''} onchange="setScanAlert('banner', this.checked)"> In-app banner</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${sa.sound ? 'checked' : ''} onchange="setScanAlert('sound', this.checked)"> Spoken sound</label>
+      <label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 flex items-center gap-1.5"><input type="checkbox" ${sa.vibrate ? 'checked' : ''} onchange="setScanAlert('vibrate', this.checked)"> Vibration</label>
+    </div>
+    <div class="flex flex-wrap gap-2 items-center">
+      <button onclick="scanAlert(addDays(2), 'Test product')" class="px-3 py-2 rounded-xl bg-earth text-white text-xs font-extrabold">🔔 Test scan alert</button>
+      <span class="text-[11px] text-earth/55">Alerts include the exact expiry date and days left. Scans still show the verdict card even when alerts are off.</span>
+    </div>
+  </div>`;
+
+  const reviewsHtml = appState.reviews.length
+    ? appState.reviews.map(r => `
+      <div class="p-2.5 rounded-xl bg-canvas border border-earth/10 text-xs space-y-1">
+        <div class="flex justify-between items-center"><b class="text-earth">${esc(r.name)}</b><span class="text-citrus font-extrabold tracking-tight">${'★'.repeat(r.stars)}<span class="text-earth/25">${'★'.repeat(5 - r.stars)}</span></span></div>
+        <p class="text-earth/80">${esc(r.text)}</p>
+        ${r.reply ? `<p class="text-garden-dark font-semibold">↩ Developer: ${esc(r.reply)}</p>` : ''}
+        <div class="flex justify-between items-center gap-2">
+          <span class="text-[10px] text-earth/45">${new Date(r.at).toLocaleString()}</span>
+          <span class="flex gap-2 items-center">${adminUnlocked
+            ? `${r.status === 'open' ? `<button onclick="resolveReview('${r.id}')" class="text-garden-dark font-bold">Resolve</button>` : ''}<button onclick="deleteReview('${r.id}')" class="text-berry font-bold">Delete</button>`
+            : `<span class="text-[10px] font-bold ${r.status === 'resolved' ? 'text-garden-dark' : 'text-citrus'}">${r.status === 'resolved' ? '✔ resolved' : 'open'}</span>`}</span>
+        </div>
+        ${adminUnlocked ? `<div class="flex gap-1.5"><input id="reply-${r.id}" value="${esc(r.reply || '')}" placeholder="Write a reply…" class="${inp} flex-1"><button onclick="replyReview('${r.id}')" class="px-2.5 rounded-xl bg-earth text-white text-[11px] font-bold">Send</button></div>` : ''}
+      </div>`).join('')
+    : '<p class="text-xs text-earth/55">No reviews yet — be the first to leave internal feedback.</p>';
+  const reviewForm = appState.admin.flags.reviews ? `
+    <form onsubmit="submitReview(event)" class="space-y-2 bg-canvas rounded-2xl p-3 border border-earth/10">
+      <input id="review-name" placeholder="Your name (optional)" class="${inp} w-full">
+      <div class="flex items-center gap-1">
+        <input type="hidden" id="review-stars" value="5">
+        ${[1,2,3,4,5].map(s => `<button type="button" class="star-btn text-2xl leading-none text-citrus" onclick="setReviewStars(${s})">★</button>`).join('')}
+        <span class="text-[11px] font-bold text-earth/55 ml-1">Tap to rate</span>
+      </div>
+      <textarea id="review-text" rows="3" placeholder="What works well? What should we improve?" class="${inp} w-full"></textarea>
+      <button class="w-full py-2.5 rounded-xl bg-garden text-white text-xs font-extrabold">Submit review</button>
+    </form>`
+    : `<p class="text-xs font-bold text-citrus">Reviews are currently turned off by the developer.</p>`;
+  const reviewsCard = `
+  <div class="${card}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-extrabold text-earth">💬 Internal Reviews</h2>
+      <span class="text-xs font-extrabold text-citrus">★ ${avg} • ${appState.reviews.length} review${appState.reviews.length === 1 ? '' : 's'}</span>
+    </div>
+    <p class="text-[11px] text-earth/65">Leave in-app feedback. The developer (admin) can reply and mark reviews resolved.</p>
+    ${reviewForm}
+    <div class="space-y-2">${reviewsHtml}</div>
+  </div>`;
+
+  const adminStats = `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Items</p><p class="text-sm font-extrabold text-earth">${appState.inventory.length}</p></div>
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Trash</p><p class="text-sm font-extrabold text-earth">${appState.trash.length}</p></div>
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Reviews</p><p class="text-sm font-extrabold text-earth">${appState.reviews.length}</p></div>
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Data</p><p class="text-sm font-extrabold text-earth">${storageKB()} KB</p></div>
+    </div>`;
+  const flagBox = (k, label) => `<label class="px-3 py-1.5 rounded-full bg-canvas border border-earth/15 text-xs font-bold flex items-center gap-1.5"><input type="checkbox" ${appState.admin.flags[k] ? 'checked' : ''} onchange="setFlag('${k}', this.checked)"> ${label}</label>`;
+  const adminDbHtml = Object.keys(appState.barcodes).length
+    ? Object.entries(appState.barcodes).map(([code, p]) => `<div class="flex justify-between items-center gap-2 py-1.5 border-t border-earth/10 text-[11px]"><span><b>${esc(code)}</b> — ${esc(p.name || 'Unnamed')}${p.lastExpiry ? ` • last expiry ${esc(p.lastExpiry)}` : ''}</span><button onclick="delBarcode('${esc(code)}')" class="text-berry font-bold">✕</button></div>`).join('')
+    : '<p class="text-[11px] text-earth/55">No products saved in your barcode database yet.</p>';
+  const adminPanel = adminUnlocked ? `
+    ${adminStats}
+    <div><p class="text-xs font-bold text-earth mb-1.5">Feature flags</p><div class="flex flex-wrap gap-2">
+      ${flagBox('premiumGate', 'Enforce Free plan limits')}
+      ${flagBox('reviews', 'Allow user reviews')}
+      ${flagBox('autoExpiry', 'Auto expiry detection')}
+    </div></div>
+    <div><p class="text-xs font-bold text-earth mb-1">Product / barcode database</p>${adminDbHtml}</div>
+    <div><p class="text-xs font-bold text-earth mb-1">Notification log</p>${notifLogHtml}</div>
+    <div class="flex flex-wrap items-end gap-2">
+      <div class="flex-1 min-w-[160px]"><label class="text-xs font-bold text-earth block mb-1">Change admin PIN</label><input id="admin-new-pin" placeholder="New PIN (4+ chars)" class="${inp} w-full"></div>
+      <button onclick="saveAdminPin()" class="px-3 py-2 rounded-xl bg-earth text-white text-xs font-extrabold">Save PIN</button>
+    </div>
+    <div class="p-3 rounded-2xl bg-berry/5 border border-berry/25 space-y-2">
+      <p class="text-xs font-extrabold text-berry">Danger zone</p>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="exportBackup()" class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">Export data</button>
+        <button onclick="resetDemoData()" class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">Reset to demo</button>
+        <button onclick="emptyTrash()" class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold">Empty trash</button>
+        <button onclick="wipeAll()" class="px-3 py-2 rounded-xl bg-berry text-white text-xs font-extrabold">Delete all data</button>
+      </div>
+    </div>`
+    : `<div class="flex flex-col sm:flex-row gap-2">
+        <input id="admin-pin" type="password" inputmode="numeric" placeholder="Admin PIN (default 4321)" class="${inp} flex-1">
+        <button onclick="adminLogin()" class="px-3.5 py-2 rounded-xl bg-earth text-white text-xs font-extrabold">Unlock admin</button>
+      </div>`;
+  const adminCard = `
+  <div class="${card}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-extrabold text-earth">🛠 Developer Admin</h2>
+      ${adminUnlocked ? '<button onclick="adminLock()" class="text-xs font-bold text-berry">Lock panel</button>' : '<span class="text-[11px] font-bold text-earth/55">Internal tooling</span>'}
+    </div>
+    <p class="text-[11px] text-earth/65">Manage feature flags, the product database, reviews, alert logs and full data backups. For the FreshFoodLoop developer only.</p>
+    ${adminPanel}
+  </div>`;
+
+  const storageCard = `
+  <div class="${card}">
+    <h2 class="text-lg font-extrabold text-earth">💾 Storage &amp; Backup</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Stored items</p><p class="font-extrabold text-earth">${appState.inventory.length}${pro ? '' : ' / ' + FREE_MAX_ITEMS}</p></div>
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Places</p><p class="font-extrabold text-earth">${appState.locations.length}${pro ? '' : ' / ' + FREE_MAX_LOCATIONS}</p></div>
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Trash</p><p class="font-extrabold text-earth">${appState.trash.length}</p></div>
+      <div class="p-2 rounded-xl bg-canvas"><p class="text-[10px] text-earth/60">Data size</p><p class="font-extrabold text-earth">${storageKB()} KB</p></div>
+    </div>
+    <div class="flex flex-wrap gap-2 items-center">
+      <button onclick="exportBackup()" class="px-3 py-2 rounded-xl bg-earth text-white text-xs font-extrabold">⬇ Export backup JSON</button>
+      <label class="px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-xs font-bold cursor-pointer">⬆ Import backup<input type="file" accept="application/json" class="hidden" onchange="importBackup(event)"></label>
+      ${pro ? '' : '<span class="text-[11px] font-bold text-citrus">Export is a Pro feature</span>'}
+    </div>
+    <p class="text-[11px] text-earth/55">The backup includes inventory, locations, alert settings and reviews. Import restores everything on any device.</p>
+  </div>`;
+
+  const trashCard = `
   <div class="${card}"><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-lg font-extrabold text-earth">♻️ Recently Deleted</h2>
     <div class="text-xs font-bold flex items-center gap-2">Keep for <select onchange="setNotif('retention',+this.value)" class="${inp}"><option value="7" ${n.retention === 7 ? 'selected' : ''}>7 days</option><option value="14" ${n.retention === 14 ? 'selected' : ''}>14 days</option></select>
     <button onclick="emptyTrash()" class="text-berry">Empty</button></div></div>
     <p class="text-[11px] text-earth/65">All-time: ✅ ${used} used • 🗑 ${tossed} wasted (${formatMoney(appState.stats.wasteValue)} lost)</p>
-    ${appState.trash.length ? appState.trash.map(t => `<div class="flex items-center justify-between gap-2 py-2 border-t border-earth/10 text-xs"><span><b>${esc(t.item.name)}</b> • ${{consumed:'✅ Used',tossed:'🗑 Tossed',removed:'Removed'}[t.kind]} • ${Math.max(0, Math.ceil(n.retention - (Date.now() - t.deletedAt) / 864e5))}d left</span><span class="flex gap-2"><button onclick="restoreItem('${t.item.id}')" class="font-extrabold text-garden-dark">Restore</button><button onclick="deleteForever('${t.item.id}')" class="text-berry">Delete</button></span></div>`).join('') : '<p class="text-xs text-earth/55">Nothing deleted recently.</p>'}</div>`;
+    ${appState.trash.length ? appState.trash.map(t => `<div class="flex items-center justify-between gap-2 py-2 border-t border-earth/10 text-xs"><span><b>${esc(t.item.name)}</b> • ${{consumed:'✅ Used',tossed:'🗑 Tossed',removed:'Removed'}[t.kind]} • ${new Date(t.deletedAt).toLocaleDateString()} • ${Math.max(0, Math.ceil(n.retention - (Date.now() - t.deletedAt) / 864e5))}d left</span><span class="flex gap-2"><button onclick="restoreItem('${t.item.id}')" class="font-extrabold text-garden-dark">Restore</button><button onclick="deleteForever('${t.item.id}')" class="text-berry">Delete</button></span></div>`).join('') : '<p class="text-xs text-earth/55">Nothing deleted recently.</p>'}</div>`;
+
+  root.innerHTML = `${premiumCard}${locationsCard}${notifCard}${scanAlertsCard}${reviewsCard}${trashCard}${storageCard}${adminCard}`;
+  updatePlanUI();
 }
 
 /* ---------- Boot ---------- */
