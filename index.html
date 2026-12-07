@@ -124,7 +124,7 @@
         <h1 class="text-lg font-extrabold tracking-tight text-earth leading-none">
           FreshFood<span class="text-garden">Loop</span>
         </h1>
-        <p class="text-[11px] font-semibold text-garden-dark mt-1">Using it, before you lose</p>
+        <p class="text-[11px] font-semibold text-garden-dark mt-1">Using it, before you lose <span class="ml-1 px-1.5 py-0.5 rounded-full bg-garden/15 text-[9px] font-extrabold align-middle">v3.3</span></p>
       </div>
     </div>
 
@@ -215,7 +215,7 @@
       </div>
       <div>
         <h1 class="text-base font-extrabold text-earth leading-none">FreshFood<span class="text-garden">Loop</span></h1>
-        <p class="text-[10px] text-earth/70 font-medium mt-0.5">Using it, before you lose</p>
+        <p class="text-[10px] text-earth/70 font-medium mt-0.5">Using it, before you lose <span class="ml-1 px-1 py-0.5 rounded bg-garden/15 text-garden-dark text-[8px] font-extrabold align-middle">v3.3</span></p>
       </div>
     </div>
 
@@ -451,7 +451,7 @@
             <form onsubmit="handleManualAdd(event)" class="space-y-3">
               <div>
                 <label class="block text-xs font-bold text-earth mb-1">Ingredient Name</label>
-                <input type="text" id="manual-name" required placeholder="e.g., Fresh Strawberries or Brioche Buns" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+                <input type="text" id="manual-name" required onchange="suggestShelfLife()" placeholder="e.g., Fresh Strawberries or Brioche Buns" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
               </div>
 
               <div class="grid grid-cols-2 gap-3">
@@ -481,12 +481,15 @@
                     <option value="meat">Poultry / Fish (1 Day)</option>
                     <option value="produce">Tomatoes / Bakery (2 Days)</option>
                     <option value="dairy">Sealed Dairy / Eggs (5 Days)</option>
+                    <option value="frozen">Frozen / Ice Cream (90 Days)</option>
+                    <option value="dry">Pantry / Dry Staples (365 Days)</option>
                   </select>
                 </div>
 
                 <div>
                   <label class="block text-xs font-bold text-earth mb-1">Expires In (Days)</label>
-                  <input type="number" min="1" max="30" id="manual-days" required value="1" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+                  <input type="number" min="1" max="730" id="manual-days" required value="1" class="w-full px-3 py-2 rounded-xl bg-canvas border border-earth/15 text-sm focus:outline-none focus:border-garden" />
+                  <p id="shelf-hint" class="hidden mt-1 text-[11px] font-bold text-earth/75"></p>
                 </div>
               </div>
 
@@ -1521,8 +1524,9 @@
 
     function applyDefaultShelfLife() {
       const cat = document.getElementById('manual-category').value;
-      const rules = { berries: 1, meat: 1, produce: 2, dairy: 5 };
+      const rules = { berries: 1, meat: 1, produce: 2, dairy: 5, frozen: 90, dry: 365 };
       document.getElementById('manual-days').value = rules[cat] || 2;
+      if (typeof shelfHint === 'function') shelfHint();
     }
 
     function handleManualAdd(e) {
@@ -1906,10 +1910,11 @@ function handleQRText(raw) {
   if (/^\d{8,14}$/.test(text)) { $id('barcode-input').value = text; lookupBarcode(text); return; }
   const gtin = parseGS1Gtin(text);
   const name = text.replace(/https?:\/\/\S+/g, ' ').replace(/[()\d]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (name.length >= 2 && name.length <= 60) $id('manual-name').value = name;
+  if (name.length >= 2 && name.length <= 60) { $id('manual-name').value = name; suggestShelfLife(); }
   const expiry = parseQRExpiry(text);
   if (expiry) {
     $id('manual-date').value = expiry;
+    _lastFilledExpiry = '';
     updateManualVerdict();
     showQRVerdict(expiry, gtin ? 'Expiry and product code read from the same GS1 QR.' : 'Expiry date read directly from the QR code.');
   } else {
@@ -1933,6 +1938,41 @@ function focusDateInput() {
   const el = $id('manual-date');
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => el.focus({ preventScroll: true }), 300);
+}
+
+/* ---------- Auto shelf-life: generate a sensible expiry for ANY food type ---------- */
+const SHELF_RULES = [
+  [/\b(frozen|ice ?cream|nugget|cold ?cut)\b/i, 'frozen', 'Frozen food', '❄️'],
+  [/\b(milk|doodh|yogurt|yoghurt|dahi|lassi|cream|dairy)\b/i, 'dairy', 'Dairy', '🥛'],
+  [/\b(cheese|paneer|butter|makkhan|ghee)\b/i, 'dairy', 'Cheese / fats', '🧀'],
+  [/\b(egg|eggs|anda|anday)\b/i, 'dairy', 'Eggs', '🥚'],
+  [/\b(bread|bun|buns|naan|roti|bakery|cake|pastry|croissant|rusk|pav)\b/i, 'produce', 'Bakery', '🍞'],
+  [/\b(chicken|mutton|beef|fish|prawn|shrimp|qorma|mince|keema|meat|sausage|kebab)\b/i, 'meat', 'Meat / poultry / fish', '🥩'],
+  [/\b(custard|pudding|dessert|kheer|halwa|rabri|sweet)\b/i, 'dairy', 'Desserts', '🍮'],
+  [/\b(cooked|curry|salan|sabzi|leftover|tiffin|biryani|pulao)\b/i, 'produce', 'Cooked food', '🍲'],
+  [/\b(banana|apple|mango|berr|strawberr|grape|peach|plum|kiwi|avocado|cherry|fruit)\b/i, 'berries', 'Fruit', '🍓'],
+  [/\b(tomato|potato|onion|spinach|lettuce|carrot|cucumber|pepper|bhindi|gobhi|brinjal|veg|greens|salad|herb)\b/i, 'produce', 'Vegetables', '🥬'],
+  [/\b(juice|drink|soda|cola|water|shake|smoothie|chai|tea)\b/i, 'dairy', 'Drinks', '🧃'],
+  [/\b(rice|chawal|flour|atta|sugar|salt|oil|dal|lentil|spice|masala|coffee|honey|jam|pasta|noodle|biscuit|cookie|snack|chips|cereal|oat)\b/i, 'dry', 'Pantry / dry staples', '🫙'],
+];
+function shelfRuleFor(name) { return SHELF_RULES.find(r => r[0].test(String(name || '').trim())); }
+function shelfHint() {
+  const el = $id('shelf-hint'); if (!el) return;
+  const name = ($id('manual-name')?.value || '').trim();
+  const rule = shelfRuleFor(name);
+  if (!name || !rule) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  const days = parseInt($id('manual-days').value, 10) || 1;
+  const date = addDays(days), v = verdictFor(date);
+  el.className = 'mt-1 text-[11px] font-bold text-earth/75';
+  el.innerHTML = `🤖 ${rule[3]} ${rule[2]} detected → auto expiry <b>${date}</b> (${days} day${days === 1 ? '' : 's'}). <span class="${v.cls}">${v.text}</span>`
+    + ($id('manual-date').value ? '<br><span class="font-normal text-earth/55">Your exact date above overrides this.</span>' : '');
+  el.classList.remove('hidden');
+}
+function suggestShelfLife() {
+  const rule = shelfRuleFor($id('manual-name')?.value);
+  if (rule) { $id('manual-category').value = rule[1]; applyDefaultShelfLife(); }
+  else shelfHint();
+  return !!rule;
 }
 
 /* ---------- Scan alert engine (instant expired / soon alerts while scanning) ---------- */
@@ -2188,12 +2228,15 @@ function deleteForever(id) { if (!confirm('Delete this item permanently? It cann
 function emptyTrash() { if (!confirm('Permanently empty the trash? This cannot be undone.')) return; appState.trash = []; saveState(); renderSettings(); showToast('🗑 Trash emptied.'); }
 
 /* ---------- Dual-Mode Scanner: Barcode (Open Food Facts + local DB) ---------- */
+let _lastFilledName = '', _lastFilledExpiry = '';
 function fillProduct(p, code) {
+  _lastFilledName = p.name || ''; _lastFilledExpiry = '';
   $id('manual-name').value = p.name || ''; $id('manual-brand').value = p.brand || '';
   $id('manual-image').value = p.image || ''; $id('manual-barcode').value = code || '';
   let expiryNote = '';
   if (p.lastExpiry && !$id('manual-date').value) {
     $id('manual-date').value = p.lastExpiry;
+    _lastFilledExpiry = p.lastExpiry;
     const v = verdictFor(p.lastExpiry);
     expiryNote = `<p class="mt-1 ${v.cls} font-bold">Last expiry you used for this product: ${p.lastExpiry} — ${v.text}</p>`;
     showQRVerdict(p.lastExpiry, 'Saved from your previous scan of this product.');
@@ -2201,8 +2244,24 @@ function fillProduct(p, code) {
     showQRVerdict(null);
   }
   updateManualVerdict();
+  suggestShelfLife();
   const hasDate = !!$id('manual-date').value;
-  $id('barcode-result').innerHTML = `<div class="flex items-center gap-2">${p.image ? `<img src="${esc(p.image)}" class="w-12 h-12 rounded-lg object-cover">` : ''}<div><b>${esc(p.name)}</b><br><span class="text-earth/65">${esc(p.brand || 'Unknown brand')}</span></div></div><p class="text-garden-dark font-bold mt-1">${hasDate ? '✓ Product ready — expiry set.' : '✓ Form filled — now scan the printed expiry date.'}</p>${expiryNote}<button onclick="revealQuickAdd()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-garden text-white text-[11px] font-extrabold">Set expiry &amp; add ↓</button>`;
+  $id('barcode-result').innerHTML = `<div class="flex items-center gap-2">${p.image ? `<img src="${esc(p.image)}" class="w-12 h-12 rounded-lg object-cover">` : ''}<div><b>${esc(p.name)}</b><br><span class="text-earth/65">${esc(p.brand || 'Unknown brand')}</span></div></div><p class="text-garden-dark font-bold mt-1">${hasDate ? '✓ Product ready — expiry set.' : '✓ Product found — scan the printed date, or add with the auto shelf-life below.'}</p>${expiryNote}<button onclick="revealQuickAdd()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-garden text-white text-[11px] font-extrabold">Set expiry &amp; add ↓</button>`;
+}
+function barcodeVariants(code) {
+  const v = new Set([code]);
+  if (code.length === 12) v.add('0' + code);                        // UPC-A → EAN-13
+  if (code.length === 13 && code[0] === '0') v.add(code.slice(1));
+  if (code.length === 14 && code[0] === '0') v.add(code.slice(1));  // GTIN-14 → EAN-13
+  if (code.length < 13) v.add(code.padStart(13, '0'));
+  return [...v].slice(0, 3);
+}
+async function fetchProductJson(host, code) {
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(`https://${host}/api/v2/product/${code}.json?fields=product_name,generic_name,brands,image_front_small_url,quantity`, { signal: ctrl.signal });
+    return await r.json();
+  } finally { clearTimeout(t); }
 }
 async function lookupBarcode(raw) {
   const src = String(raw ?? $id('barcode-input').value).trim();
@@ -2211,26 +2270,36 @@ async function lookupBarcode(raw) {
   const out = $id('barcode-result');
   if (code.length < 8) { out.textContent = 'Enter a valid 8–14 digit barcode, or paste the QR text.'; return; }
   ensureState();
-  if (appState.barcodes[code]) { fillProduct(appState.barcodes[code], code); return; }
-  out.textContent = 'Searching product databases…';
-  const hosts = ['world.openfoodfacts.org', 'world.openproductsfacts.org', 'world.openbeautyfacts.org'];
+  if (appState.barcodes[code] && (appState.barcodes[code].name || appState.barcodes[code].lastExpiry)) { fillProduct(appState.barcodes[code], code); return; }
+  $id('manual-brand').value = ''; $id('manual-image').value = '';   // never carry a previous product's brand/image into this one
+  out.textContent = 'Searching food, product, beauty & pet-food databases…';
+  const hosts = ['world.openfoodfacts.org', 'world.openproductsfacts.org', 'world.openbeautyfacts.org', 'world.openpetfoodfacts.org'];
   let product = null, networkOk = false;
-  for (const host of hosts) {
-    try {
-      const r = await fetch(`https://${host}/api/v2/product/${code}.json?fields=product_name,brands,image_front_small_url`);
-      networkOk = true;
-      const j = await r.json();
-      if (j.status === 1 && j.product) { product = j.product; break; }
-    } catch (e) { /* try next database */ }
+  for (const variant of barcodeVariants(code)) {
+    const results = await Promise.allSettled(hosts.map(h => fetchProductJson(h, variant)));
+    const hit = results.find(r => r.status === 'fulfilled' && r.value && r.value.status === 1 && r.value.product);
+    if (hit) { product = hit.value.product; networkOk = true; break; }
+    if (results.some(r => r.status === 'fulfilled')) networkOk = true;
   }
   if (product) {
-    fillProduct({ name: product.product_name || 'Unnamed product', brand: (product.brands || '').split(',')[0], image: product.image_front_small_url || '' }, code);
+    const p = {
+      name: product.product_name || product.generic_name || 'Unnamed product',
+      brand: (product.brands || '').split(',')[0],
+      image: product.image_front_small_url || '',
+      lastExpiry: (appState.barcodes[code] || {}).lastExpiry || ''
+    };
+    appState.barcodes[code] = { ...(appState.barcodes[code] || {}), name: p.name, brand: p.brand, image: p.image };  // cache for offline scans
+    saveState();
+    fillProduct(p, code);
     return;
   }
   $id('manual-barcode').value = code;
+  if ($id('manual-name').value === _lastFilledName) { $id('manual-name').value = ''; shelfHint(); }
+  if (_lastFilledExpiry && $id('manual-date').value === _lastFilledExpiry) { $id('manual-date').value = ''; updateManualVerdict(); showQRVerdict(null); }
+  _lastFilledExpiry = '';
   out.innerHTML = networkOk
-    ? `Product not in the global databases. <button onclick="revealQuickAdd()" class="underline font-extrabold text-garden-dark">Type the name &amp; add ↓</button><br><span class="text-earth/55">It will be saved on this phone so the next scan fills it automatically.</span>`
-    : `Offline/network error — <button onclick="revealQuickAdd()" class="underline font-extrabold text-garden-dark">enter the name manually</button>.`;
+    ? `<p class="font-bold text-earth">Barcode <b>${esc(code)}</b> isn't in the public food databases.</p><p class="text-earth/60 mt-1">Most local / Pakistani products aren't listed yet — that's normal. Add it once and the app remembers it, and it will still generate an expiry from the food type.</p><button onclick="revealQuickAdd()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-garden text-white text-[11px] font-extrabold">✍️ Name it &amp; add ↓</button><p class="text-[10px] text-earth/50 mt-1">Saved on this phone — the next scan fills it automatically.</p>`
+    : `Offline or database unreachable — <button onclick="revealQuickAdd()" class="underline font-extrabold text-garden-dark">enter the name manually</button>. The auto shelf-life will still work.`;
 }
 let bcStream = null, bcTimer = null, bcControls = null, bcReader = null;
 async function startBarcodeCam() {
@@ -2357,7 +2426,7 @@ function handleManualAdd(e) {
   if (code) appState.barcodes[code] = { ...(appState.barcodes[code] || {}), name, brand, image, lastExpiry: exp };   // own product DB with last-known expiry
   appState.inventory.unshift({ id: 'man-' + Date.now(), name, qty, unit, costPerUnit: cost, prevCost: cost, expiryDate: exp, daysLeft: calcDays(exp),
     location: $id('manual-location').value, brand, image, barcode: code, lot: `LOT #MAN-${Math.floor(100 + Math.random() * 899)}`, emoji: getIngredientEmoji(name), recipe: buildSmartRecipe(name, cost) });
-  saveState(); renderInventory(); e.target.reset(); $id('barcode-result').textContent = ''; $id('date-ocr-result').textContent = ''; updateManualVerdict(); showQRVerdict(null);
+  saveState(); renderInventory(); e.target.reset(); $id('barcode-result').textContent = ''; $id('date-ocr-result').textContent = ''; $id('shelf-hint').classList.add('hidden'); updateManualVerdict(); showQRVerdict(null);
   switchTab('radar');
   const v = verdictFor(exp), warn = v.code === 'expired' || v.code === 'today';
   showToast(`✅ Added ${esc(name)} (expires ${exp}). ${v.text}`, warn ? 'warning' : 'success');
